@@ -3,6 +3,8 @@ const landing = require('../module/listentogether_multi_landing_info')
 const played = require('../module/listentogether_multi_match_played_song_list')
 const songInfo = require('../module/listentogether_multi_played_song_info')
 const record = require('../module/listentogether_multi_record')
+const roomUserInfo = require('../module/listentogether_multi_match_room_user_info')
+const roomUserList = require('../module/listentogether_multi_match_room_user_list')
 const mutual = require('../module/listentogether_mutual_follows_get_v2')
 const collect = require('../module/social_emoji_collect')
 const cancel = require('../module/social_emoji_cancel')
@@ -58,6 +60,42 @@ describe('multi-listen endpoints used by music-party', () => {
 
   it('omits an empty userSubjectId from the record request', () => {
     const call = capture(record, { roomId: 'r_1', userSubjectId: '' })
+    assert.deepStrictEqual(call.data, { roomId: 'r_1' })
+  })
+
+  it('builds the room member recommendation request', () => {
+    const call = capture(roomUserInfo, {
+      roomId: 'r_1',
+      userId: '12625392267',
+      size: 30,
+      cursor: '0',
+    })
+    assert.strictEqual(
+      call.uri,
+      '/api/listen/together/multi/match/room/user/info',
+    )
+    assert.deepStrictEqual(call.data, {
+      roomId: 'r_1',
+      userId: '12625392267',
+      page: '{"size":30,"cursor":"0"}',
+    })
+  })
+
+  it('accepts a raw page JSON string for room member recommendations', () => {
+    const call = capture(roomUserInfo, {
+      roomId: 'r_1',
+      userId: '42',
+      page: '{"size":10,"cursor":"abc"}',
+    })
+    assert.strictEqual(call.data.page, '{"size":10,"cursor":"abc"}')
+  })
+
+  it('builds the room member directory request', () => {
+    const call = capture(roomUserList, { roomId: 'r_1' })
+    assert.strictEqual(
+      call.uri,
+      '/api/listen/together/multi/match/room/user/list',
+    )
     assert.deepStrictEqual(call.data, { roomId: 'r_1' })
   })
 

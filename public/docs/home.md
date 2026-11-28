@@ -4131,6 +4131,76 @@ data.nextAddSongDuration: 0   // 单位秒；创建成功时为 0（可加歌）
 
 该消息约每 30 秒周期性推送一次，成员进出时也会额外触发。
 
+#### 12.1 多人一起听 - 房间成员推荐详情
+
+说明 : 读取某个成员在房间里的推荐统计和歌曲列表。官方 `rn-tt-user` 页面就是调用这个接口渲染「共推荐了 N 首歌 · 已获得 N 个赞 / 已播歌曲 / 待播歌曲」。
+
+**接口地址 :** `/listentogether/multi/match/room/user/info`
+
+**请求方式 :** `GET`
+
+**必选参数 :**
+- `roomId` : 一起听房间 ID
+- `userId` : 要查看的成员 uid
+
+**可选参数 :**
+- `page` : JSON 字符串，例如 `{"size":30,"cursor":""}`；也可以直接传 `size`、`cursor`
+- 不传时默认 `{"size":30,"cursor":""}`
+
+**返回关键字段 :**
+
+```js
+{
+  data: {
+    multiLtRoomUserDTO: {
+      userId: 12625392267,
+      nickname: '...',
+      avatarUrl: '...',
+      rcmdSongCount: 2,   // 共推荐了多少首
+      likeCount: 5,       // 已获得多少个赞
+      follow: false,
+      leave: false
+    },
+    songInfoVo: {
+      songLists: [{
+        status: 2,        // 0=待播，1/2=已播
+        playing: false,
+        songInfo: {
+          resourceId, bizId, title, artistName, coverUrl,
+          upCnt, zanCnt, uped
+        }
+      }],
+      page: { size: 30, cursor: '30', more: false }
+    }
+  }
+}
+```
+
+> `rcmdSongCount` / `likeCount` 是服务端统计好的，不需要前端自己从歌曲列表里累加。
+
+#### 12.2 多人一起听 - 房间成员列表
+
+说明 : 成员推荐页的成员目录。返回房间内每个成员的推荐统计、关注状态和是否离开。
+
+**接口地址 :** `/listentogether/multi/match/room/user/list`
+
+**必选参数 :** `roomId` : 一起听房间 ID
+
+**返回关键字段 :**
+
+```js
+{
+  data: {
+    totalUserNum: 7,
+    multiLtRoomUserDTOList: [{
+      userId, nickname, avatarUrl,
+      rcmdSongCount, likeCount,
+      follow, leave
+    }]
+  }
+}
+```
+
 #### 13. 多人一起听 - 获取聊天室地址
 
 说明 : 独立/匿名聊天室模式使用；普通 IM 模式优先用上面的 `chatroom/token`。
