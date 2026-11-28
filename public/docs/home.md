@@ -4106,6 +4106,8 @@ data.nextAddSongDuration: 0   // 单位秒；创建成功时为 0（可加歌）
 
 **返回 :** `data.accId`、`data.token`、`data.addr`（主 NIM link 地址，通常不是聊天室 WebSocket 地址）。
 
+> IM 消息外壳、30000/30005/30008 字段、聊天/互动消息和关注一起听类型的完整解析，见 [一起听 IM 协议](im-protocol.md?id=listen-together)。
+
 > **⚠️ 凭据安全**：`token` 是账号级 IM 凭据，只应交给可信客户端，不要写入公开日志或返回给第三方。
 
 > **⚠️ 出口 IP**：该接口会校验来源 IP。API 服务若在 Docker/内网或部分代理后，可能返回 `yunxinCode: 414, clientip invalid`；请让 api-enhanced 使用公网出口，或在本机直连环境调用。
