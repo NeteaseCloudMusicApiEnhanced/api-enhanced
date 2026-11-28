@@ -687,6 +687,28 @@
 }
 
 /* 选中的匹配用歌 */
+.lt-landing__eyebrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.lt-landing__brand {
+  color: var(--lt-text-3);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.lt-landing__lead {
+  margin: 0 0 12px;
+  color: var(--lt-text-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
 .lt-picked {
   display: flex;
   align-items: center;

@@ -22,6 +22,17 @@
       return `https://st.music.163.com/listen-together/multishare/index.html?roomId=${encodeURIComponent(this.roomInfo.roomId)}&inviterUid=${encodeURIComponent(inviterUid)}`
     },
 
+    demoShareUrl() {
+      if (!this.roomInfo.roomId) return ''
+      const inviterUid = this.account.userId || this.roomInfo.creatorId || 0
+      const params = new URLSearchParams({
+        roomId: String(this.roomInfo.roomId),
+        inviterUid: String(inviterUid),
+        from: 'demo',
+      })
+      return `${location.origin}/listen_together_multi/?${params.toString()}`
+    },
+
     roomStatusText() {
       if (this.isMatching) return '匹配中'
       return this.roomInfo.roomId ? '房间中' : '未加入'

@@ -73,7 +73,20 @@
         this.toast('当前不在房间中', 'warn')
         return
       }
-      await this.copyText(this.shareUrl, '分享链接')
+      await this.copyText(this.shareUrl, '官方分享链接')
+    },
+
+    openInviteFromShare() {
+      this.shareOpen = false
+      this.inviteOpen = true
+    },
+
+    async copyDemoShareLink() {
+      if (!this.demoShareUrl) {
+        this.toast('当前不在房间中', 'warn')
+        return
+      }
+      await this.copyText(this.demoShareUrl, 'Demo 分享链接')
     },
 
     /* ---------------- 刷新 ---------------- */

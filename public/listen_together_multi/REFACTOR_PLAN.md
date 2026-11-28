@@ -721,3 +721,16 @@ listen_together_multi/
 - `/song/url/v1` 返回的播放地址和选歌试听地址在写入 `audio.src` 前统一升级为 HTTPS。
 - favicon 不再额外添加：这是 demo，`/favicon.ico` 404 不影响功能。
 - 版本号 `?v=95`。
+
+## 33. 运行时 .vue 模板拆分 + Demo 分享落地页（v96）
+
+`index.html` 从 2853 行降到约 100 行：
+
+- 19 个 `<template id="tpl-*">` 抽到 `views/*.vue`（外层仍是标准 `<template>`），加 `views/manifest.json`。
+- `js/boot.js` 在业务脚本前并行 `fetch` manifest 和全部 `.vue`，注入回 `<template id="tpl-*">`，再加载 classic script。没有打包器、没有 dist；`.vue` 文件带 `?v=`，服务端按 immutable 缓存。
+- 某个模板加载失败会走现有的 fatal 面板，不会白屏。
+- `views/share.vue` 新增 Demo 分享链接；`demoShareUrl` 指向当前 demo 的 `/?roomId=...&inviterUid=...&from=demo`。
+- Demo 链接打开后，即使未登录也会请求 `/landing/info` 并显示落地页（房间、歌曲、成员、邀请人）；未登录按钮为「登录后加入」，关闭后先登录，登录成功自动重新弹出。
+- 官方分享链接保持不变；`from=demo` 会显示「来自演示链接」标记。
+
+注意：新增/删除模板时同步更新 `views/manifest.json`，并 bump `boot.js` 的 `VERSION` 与 `index.html` 的 `?v=`。

@@ -245,7 +245,9 @@ async function constructServer(moduleDefs) {
           return
         }
         if (
-          /\.(?:js|css|woff2?|ttf|eot|svg|png|jpe?g|gif|webp)$/i.test(filePath)
+          /\.(?:js|css|woff2?|ttf|eot|svg|png|jpe?g|gif|webp|vue)$/i.test(
+            filePath,
+          )
         ) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
         } else if (/\.html?$/i.test(filePath)) {

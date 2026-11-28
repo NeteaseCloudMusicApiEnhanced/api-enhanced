@@ -7,7 +7,7 @@
 ;(function () {
   'use strict'
 
-  var VERSION = '95'
+  var VERSION = '96'
   window.LT = window.LT || {}
   window.LT.ASSET_VERSION = VERSION
   var BASES = ['https://fastly.jsdelivr.net/npm/', 'https://unpkg.com/']
@@ -114,6 +114,51 @@
     return attempt()
   }
 
+  var TEMPLATE_BASE = '/listen_together_multi/views/'
+
+  function fetchText(url) {
+    return fetch(url, { cache: 'no-cache' }).then(function (response) {
+      if (!response.ok) {
+        throw new Error(url + ' (' + response.status + ')')
+      }
+      return response.text()
+    })
+  }
+
+  function mountTemplate(name, text) {
+    var start = text.indexOf('<template>')
+    var end = text.lastIndexOf('</template>')
+    if (start < 0 || end <= start) {
+      throw new Error('模板格式错误: ' + name)
+    }
+    var el = document.createElement('template')
+    el.id = 'tpl-' + name
+    el.innerHTML = text.slice(start + '<template>'.length, end)
+    document.body.appendChild(el)
+  }
+
+  function loadTemplates() {
+    return fetchText(TEMPLATE_BASE + 'manifest.json?v=' + VERSION)
+      .then(function (text) {
+        return JSON.parse(text)
+      })
+      .then(function (manifest) {
+        var names = Array.isArray(manifest.templates) ? manifest.templates : []
+        return Promise.all(
+          names.map(function (name) {
+            if (!/^[a-z0-9-]+$/i.test(name)) {
+              throw new Error('非法模板名: ' + name)
+            }
+            return fetchText(TEMPLATE_BASE + name + '.vue?v=' + VERSION).then(
+              function (text) {
+                mountTemplate(name, text)
+              },
+            )
+          }),
+        )
+      })
+  }
+
   function loadDep(dep) {
     // 优先同源 vendor（Cloudflare/浏览器可长期缓存），失败再回退公共 CDN
     var local = '/listen_together_multi/' + dep.local + '?v=' + VERSION
@@ -148,12 +193,15 @@
       return null
     })
 
-    Promise.all(
-      DEPS.map(function (dep) {
-        if (dep.ready()) return null
-        return loadDep(dep)
-      }),
-    )
+    Promise.all([
+      Promise.all(
+        DEPS.map(function (dep) {
+          if (dep.ready()) return null
+          return loadDep(dep)
+        }),
+      ),
+      loadTemplates(),
+    ])
       .then(function () {
         if (
           !DEPS.every(function (dep) {
@@ -172,9 +220,8 @@
       })
       .catch(function (error) {
         fatal(
-          'Dependency load failed: ' +
-            (error && error.message ? error.message : error),
-          '请检查网络或 CDN 可用性后重试。',
+          '资源加载失败: ' + (error && error.message ? error.message : error),
+          '请检查模板 / 脚本 / CDN 可用性后重试。',
         )
       })
   }

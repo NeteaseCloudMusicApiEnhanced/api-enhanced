@@ -1,0 +1,23 @@
+{
+  "templates": [
+    "app",
+    "login",
+    "lobby",
+    "topbar",
+    "members",
+    "stage",
+    "queue",
+    "chat",
+    "emoji",
+    "song-picker",
+    "share",
+    "invite",
+    "collect",
+    "settings",
+    "debug",
+    "landing",
+    "members-drawer",
+    "json-view",
+    "toasts"
+  ]
+}

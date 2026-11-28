@@ -220,7 +220,7 @@
       .catch((e) => log('error', 'App', '初始化失败', e?.message || e))
       .finally(() => {
         this._booted = true
-        if (this.account.login) this.maybeShowPendingInvite()
+        this.maybeShowPendingInvite()
       })
   }
 

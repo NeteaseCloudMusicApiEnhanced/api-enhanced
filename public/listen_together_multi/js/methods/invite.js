@@ -31,14 +31,17 @@
           inviterUid = inviterUid || hash.get('inviterUid') || ''
         }
         if (!roomId) return null
-        return { roomId: String(roomId), inviterUid: String(inviterUid || 0) }
+        return {
+          roomId: String(roomId),
+          inviterUid: String(inviterUid || 0),
+          fromDemo: params.get('from') === 'demo',
+        }
       } catch (e) {
         return null
       }
     },
 
     maybeShowPendingInvite() {
-      if (!this.account.login) return
       const invite = this._pendingInvite
       if (!invite) return
       if (this.roomInfo.roomId) {
@@ -81,6 +84,7 @@
           members: 0,
           memberList: [],
           degraded: true,
+          fromDemo: !!invite.fromDemo,
         }
         this.toast('邀请预览失败，仍可尝试加入', 'warn')
       } finally {
@@ -183,6 +187,7 @@
           avatar: user.avatarUrl || user.avatar || '',
         })),
         degraded: false,
+        fromDemo: !!invite.fromDemo,
       }
     },
 
@@ -191,6 +196,12 @@
       const info = this.landingInfo
       if (info.roomStatus && info.roomStatus !== 'AVAILABLE') {
         this.toast('房间已结束或不可加入，请让好友重新创建', 'warn')
+        return
+      }
+      if (!this.account.login) {
+        // 保留 _pendingInvite；关闭预览后先登录，登录成功会自动重新弹出
+        this.landingInfo = null
+        this.toast('请先登录，登录后会自动回到这个房间', 'info')
         return
       }
       this.landingInfo = null
