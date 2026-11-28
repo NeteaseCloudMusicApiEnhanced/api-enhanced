@@ -752,3 +752,19 @@ Demo 链接参数较长：
 - 落地页同时识别 `?r=` 和 `?roomId=`，压缩参数解出后设置 `fromDemo`。
 - 分享面板和落地页都增加「在网易云 App 打开官方链接」，官方链接仍可直接复制。
 - 版本号 `?v=98`。
+
+
+## 35. 聊天贴底被后台历史预取顶走（v99）
+
+现象：手动滚到聊天底部后，过一会又回到顶部/中间。
+
+原因：`fetchChatAllPages()` 会在后台调用 `loadMoreChat({silent:true})` 预取更早历史。`loadMoreChat` 对 silent 请求**不做滚动补偿**；往列表顶部插入旧消息后，浏览器保持原来的 `scrollTop` 数字，视觉上就跳到了顶部/中间。HTTP 轮询 / 队列同步 / 回到前台都会触发类似的历史刷新。
+
+修复：
+
+- 新增 `chatNearBottom()`，用真实 DOM 距离判断是否贴底。
+- `loadMoreChat` 在请求前记录 `wasAtBottom`：
+  - 贴底：插入旧消息后继续滚到底；
+  - 不贴底：按 `previousTop + (scrollHeight - previousHeight)` 保持当前阅读位置。
+- `fetchChat` 和 `appendChatMessage` 也在更新列表前用 DOM 判断，而不是只信可能过期的 `chatAtBottom`。
+- 版本号 `?v=99`。

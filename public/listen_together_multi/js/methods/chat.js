@@ -25,11 +25,17 @@
 
     /* ---------------- 拉取 ---------------- */
 
+    chatNearBottom() {
+      const el = document.getElementById('chatList')
+      if (!el) return !!this.chatAtBottom
+      return el.scrollHeight - el.scrollTop - el.clientHeight < 72
+    },
+
     async fetchChatAllPages(maxPages = 3) {
       if (!this.roomInfo.roomId) return
       await this.fetchChat()
       for (let page = 1; page < maxPages && this.chatMore; page++) {
-        await this.loadMoreChat({ silent: true })
+        await this.loadMoreChat()
       }
     },
 
@@ -97,14 +103,18 @@
           }
         }
 
+        const wasAtBottom = this.chatNearBottom()
         this.chatHistory = merged
-        if (this.chatOpen && this.chatAtBottom) this.scrollChat(true)
+        if (this.chatOpen && wasAtBottom) {
+          this.chatAtBottom = true
+          this.scrollChat(true)
+        }
       } catch (e) {
         log('error', 'Chat', '请求异常', e?.message || e)
       }
     },
 
-    async loadMoreChat(options = {}) {
+    async loadMoreChat() {
       const roomId = this.roomInfo.roomId
       if (!roomId || this.chatLoadingMore) return
       if (!this.chatMore || !this.chatCursor) return
@@ -113,6 +123,7 @@
       const box = document.getElementById('chatList')
       const previousHeight = box ? box.scrollHeight : 0
       const previousTop = box ? box.scrollTop : 0
+      const wasAtBottom = box ? this.chatNearBottom() : !!this.chatAtBottom
       try {
         const qs = new URLSearchParams({
           size: String(CHAT_PAGE_SIZE),
@@ -136,11 +147,18 @@
         this.chatMore = data.page?.more === true
         this.chatHistory = this.mergeChatMessages(older, this.chatHistory)
 
-        if (!options.silent) {
+        // 即使是 silent 预取，也不能让已经贴着底部的用户被新插入的
+        // 历史消息顶到上面；贴底就继续贴底，否则保持当前阅读位置。
+        if (this.chatOpen) {
           this.$nextTick(() => {
             const el = document.getElementById('chatList')
             if (!el) return
-            el.scrollTop = previousTop + (el.scrollHeight - previousHeight)
+            if (wasAtBottom) {
+              this.chatAtBottom = true
+              el.scrollTop = el.scrollHeight
+            } else {
+              el.scrollTop = previousTop + (el.scrollHeight - previousHeight)
+            }
           })
         }
       } catch (e) {
@@ -284,16 +302,20 @@
       ) {
         return false
       }
+      const wasAtBottom = this.chatNearBottom()
       const visible =
         this.chatOpen &&
         this.chatTab === 'chat' &&
-        (this.chatAtBottom || this.pane !== 'chat' || this.isWideViewport())
+        (wasAtBottom || this.pane !== 'chat' || this.isWideViewport())
       this.chatHistory = this.mergeChatMessages(this.chatHistory, [message])
       if (!visible && !message.isSystem && !this.isMeUid(message.sendUid)) {
         this.chatUnread = Math.min(999, this.chatUnread + 1)
         if (!this.chatUnreadAnchor) this.chatUnreadAnchor = id
       }
-      if (this.chatOpen && this.chatAtBottom) this.scrollChat(true)
+      if (this.chatOpen && wasAtBottom) {
+        this.chatAtBottom = true
+        this.scrollChat(true)
+      }
       return true
     },
 
