@@ -14,6 +14,7 @@
     DEFAULT_AUDIO_LEVEL,
     LISTEN_STICKERS,
     loadSavedStickers,
+    util,
   } = window.LT
   const songsMethods = {
     openSongDialog(mode = 'add') {
@@ -521,7 +522,7 @@
         ) {
           const d = res.data.data[0]
           return {
-            url: d.url || '',
+            url: util.secureUrl(d.url || ''),
             level: d.level || level,
             freeTrialInfo: d.freeTrialInfo || null,
           }

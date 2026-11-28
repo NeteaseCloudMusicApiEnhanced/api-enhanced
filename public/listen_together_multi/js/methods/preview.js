@@ -4,7 +4,7 @@
 ;(function () {
   'use strict'
 
-  const { api, log } = window.LT
+  const { api, log, util } = window.LT
 
   const EMPTY_PREVIEW = {
     songId: 0,
@@ -65,9 +65,10 @@
         if (epoch !== this._previewEpoch || !this.songOpen) return
         if (this.preview.songId !== songId) return
         if (!item || !item.url) throw new Error('这首歌暂时没有可试听的音源')
-        this.preview.url = item.url
+        const url = util.secureUrl(item.url)
+        this.preview.url = url
         this.preview.trial = !!item.freeTrialInfo
-        audio.src = item.url
+        audio.src = url
         try {
           audio.currentTime = 0
         } catch (e) {}

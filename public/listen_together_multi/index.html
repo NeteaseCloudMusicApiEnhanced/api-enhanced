@@ -10,33 +10,33 @@
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#0b0c10" />
     <title>一起听 · 多人一起听房间</title>
-    <link rel="stylesheet" href="/listen_together_multi/css/tokens.css?v=94" />
-    <link rel="stylesheet" href="/listen_together_multi/css/base.css?v=94" />
-    <link rel="stylesheet" href="/listen_together_multi/css/layout.css?v=94" />
-    <link rel="stylesheet" href="/listen_together_multi/css/player.css?v=94" />
-    <link rel="stylesheet" href="/listen_together_multi/css/queue.css?v=94" />
-    <link rel="stylesheet" href="/listen_together_multi/css/chat.css?v=94" />
+    <link rel="stylesheet" href="/listen_together_multi/css/tokens.css?v=95" />
+    <link rel="stylesheet" href="/listen_together_multi/css/base.css?v=95" />
+    <link rel="stylesheet" href="/listen_together_multi/css/layout.css?v=95" />
+    <link rel="stylesheet" href="/listen_together_multi/css/player.css?v=95" />
+    <link rel="stylesheet" href="/listen_together_multi/css/queue.css?v=95" />
+    <link rel="stylesheet" href="/listen_together_multi/css/chat.css?v=95" />
     <link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin />
     <link rel="dns-prefetch" href="https://unpkg.com" />
     <link
       rel="preload"
       as="script"
-      href="/listen_together_multi/vendor/vue.global.prod.js?v=94"
+      href="/listen_together_multi/vendor/vue.global.prod.js?v=95"
     />
     <link
       rel="preload"
       as="script"
-      href="/listen_together_multi/vendor/axios.min.js?v=94"
+      href="/listen_together_multi/vendor/axios.min.js?v=95"
     />
     <link
       rel="preload"
       as="script"
-      href="/listen_together_multi/js/core.js?v=94"
+      href="/listen_together_multi/js/core.js?v=95"
     />
     <link
       rel="preload"
       as="script"
-      href="/listen_together_multi/js/boot.js?v=94"
+      href="/listen_together_multi/js/boot.js?v=95"
     />
   </head>
   <body>
@@ -179,7 +179,7 @@
               class="lt-qr"
               :class="{ 'is-masked': qr.status !== 'waiting' && qr.status !== 'scanned' }"
             >
-              <img v-if="qr.img" :src="qr.img" alt="网易云音乐登录二维码" />
+              <img v-if="qr.img" :src="mediaUrl(qr.img)" alt="网易云音乐登录二维码" />
               <div
                 v-else
                 class="lt-skeleton"
@@ -1387,7 +1387,7 @@
                   <template v-if="msg.emojiUrl">
                     <span class="lt-msg__emoji-wrap">
                       <img
-                        :src="msg.emojiUrl"
+                        :src="mediaUrl(msg.emojiUrl)"
                         class="lt-emoji-img"
                         :width="(msg.emoji && msg.emoji.width) || 160"
                         :height="(msg.emoji && msg.emoji.height) || 160"
@@ -1660,7 +1660,7 @@
                 :disabled="chatSending"
                 @click="sendSticker(emoji)"
               >
-                <img :src="emoji.emojiImgUrl" :alt="emoji.emojiName" />
+                <img :src="mediaUrl(emoji.emojiImgUrl)" :alt="emoji.emojiName" />
               </button>
               <button
                 v-if="canDeleteSticker(emoji)"
@@ -2262,7 +2262,7 @@
                   >
                     <img
                       v-if="u.avatar"
-                      :src="u.avatar"
+                      :src="mediaUrl(u.avatar)"
                       class="lt-avatar lt-avatar--sm"
                       alt=""
                     />
@@ -2848,6 +2848,6 @@
       </div>
     </template>
 
-    <script data-cfasync="false" src="/listen_together_multi/js/boot.js?v=94"></script>
+    <script data-cfasync="false" src="/listen_together_multi/js/boot.js?v=95"></script>
   </body>
 </html>

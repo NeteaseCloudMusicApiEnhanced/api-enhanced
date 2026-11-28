@@ -387,14 +387,21 @@
       }
       return value
     },
+    // HTTP 页面/接口经常返回 http 的媒体地址；在 HTTPS 部署下统一升级，
+    // 否则图片/音频会被浏览器按 Mixed Content 拦截。
+    secureUrl(url) {
+      return String(url == null ? '' : url)
+        .trim()
+        .replace(/^http:\/\//i, 'https://')
+    },
     // 网易云图片 CDN 支持 param=WxH，按展示尺寸取图，避免整张原图
     imageUrl(url, size = 0) {
-      const raw = String(url == null ? '' : url).trim()
+      const raw = util.secureUrl(url)
       if (!raw) return ''
       if (!/^https?:\/\//i.test(raw)) return raw
       const host = (raw.match(/^https?:\/\/([^/]+)/i) || [])[1] || ''
       if (!/(^|\.)music\.126\.net$/i.test(host)) return raw
-      const secure = raw.replace(/^http:\/\//i, 'https://')
+      const secure = raw
       if (!size) {
         const sep0 = secure.includes('?') ? '&' : '?'
         return `${secure}${sep0}param=original`

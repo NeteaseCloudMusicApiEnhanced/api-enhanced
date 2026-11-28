@@ -708,3 +708,16 @@ listen_together_multi/
 - 浏览器 DevTools console 仍输出：外层 `console.groupCollapsed` 包住整条记录；内部默认展开 `console.group('parsed JSON')` + `console.dir(parsed, { depth: null })`。如果 payload 里存在字符串形式的 JSON，再追加 `console.group('expanded string JSON')` + `console.dir(expanded, { depth: null })`；没有字符串 JSON 时只有 parsed 组。
 - 日志开关默认关闭，放在「工作日志」页签顶部（未开启时显示「开始录制」，录制中显示红点和「停止录制」），调试面板也保留同一开关；设置页不再重复放置，避免用户误以为开启筛选就等于开启采集。日志上限 1000 条。
 - 版本号 `?v=94`。
+
+## 32. HTTPS / Mixed Content 处理（v95）
+
+线上是 HTTPS，但网易云部分图片、头像和音源地址仍返回 `http://`，浏览器会报 Mixed Content 甚至直接拦截。
+
+处理：
+
+- `util.secureUrl(url)` 把所有 `http://` 媒体地址升级为 `https://`。
+- `util.imageUrl()` 现在对所有 host 都先升级协议，再只对 `music.126.net` 追加 `param=WxH`；头像、表情、歌单封面、房间环境背景都走这里。
+- 新增 `mediaUrl()` 方法给模板里少数直接绑定的 URL（二维码、聊天表情、邀请候选头像）使用。
+- `/song/url/v1` 返回的播放地址和选歌试听地址在写入 `audio.src` 前统一升级为 HTTPS。
+- favicon 不再额外添加：这是 demo，`/favicon.ico` 404 不影响功能。
+- 版本号 `?v=95`。

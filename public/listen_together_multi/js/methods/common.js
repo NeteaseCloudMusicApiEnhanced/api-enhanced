@@ -126,6 +126,10 @@
       return util.imageUrl(url, size)
     },
 
+    mediaUrl(url) {
+      return util.secureUrl(url)
+    },
+
     isMe(u) {
       const uid = this.userUid(u)
       return (
