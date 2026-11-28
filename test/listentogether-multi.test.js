@@ -2,6 +2,7 @@ const assert = require('assert')
 const landing = require('../module/listentogether_multi_landing_info')
 const played = require('../module/listentogether_multi_match_played_song_list')
 const songInfo = require('../module/listentogether_multi_played_song_info')
+const record = require('../module/listentogether_multi_record')
 const mutual = require('../module/listentogether_mutual_follows_get_v2')
 const collect = require('../module/social_emoji_collect')
 const cancel = require('../module/social_emoji_cancel')
@@ -40,6 +41,24 @@ describe('multi-listen endpoints used by music-party', () => {
     const call = capture(songInfo, { roomId: 'r_1', bizId: '123' })
     assert.strictEqual(call.uri, '/api/listen/together/multi/played/song/info')
     assert.deepStrictEqual(call.data, { roomId: 'r_1', songBizId: '123' })
+  })
+
+  it('builds the listen-together record request', () => {
+    const call = capture(record, {
+      roomId: 'r_1',
+      userSubjectId: '167059885',
+    })
+    assert.strictEqual(call.uri, '/api/listen/together/multi/record')
+    assert.strictEqual(call.options.crypto, 'weapi')
+    assert.deepStrictEqual(call.data, {
+      roomId: 'r_1',
+      userSubjectId: '167059885',
+    })
+  })
+
+  it('omits an empty userSubjectId from the record request', () => {
+    const call = capture(record, { roomId: 'r_1', userSubjectId: '' })
+    assert.deepStrictEqual(call.data, { roomId: 'r_1' })
   })
 
   it('builds the invite-panel request', () => {

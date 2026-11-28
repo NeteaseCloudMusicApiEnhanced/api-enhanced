@@ -4287,7 +4287,45 @@ data.nextAddSongDuration: 0   // 单位秒；创建成功时为 0（可加歌）
 
 参数 : `roomId`。返回 `data` 为布尔值，表示是否成功发出"开始一起听"消息。
 
-#### 20. 社交 - 收藏表情
+#### 20. 多人一起听 - 房间听歌记录（分享页 / 年度报告）
+
+说明 : 读取一个多人一起听房间的听歌报告，包括房间总人数、总听歌时长、热门推荐歌曲和一起听过的人。官方分享页 `mp.music.163.com/.../result.html?roomId=...&userSubjectId=...` 就是调用这个接口渲染报告。
+
+**接口地址 :** `/listentogether/multi/record`
+
+**请求方式 :** `POST`
+
+**必选参数 :** `roomId` : 一起听房间 ID（分享链接里的 `roomId`）
+
+**可选参数 :** `userSubjectId` : 分享链接里的 `userSubjectId`，用于报告页展示当前查看者的数据；不传也能返回房间整体报告。
+
+**返回关键字段 :**
+
+```js
+{
+  data: {
+    totalRcmdSongCount: 2,      // 推荐歌曲数
+    totalLikeCount: 0,          // 总点赞数
+    totalCollectCount: 0,       // 总收藏数
+    totalUserCount: 7,          // 一起听人数
+    totalSongCount: 0,          // 总歌曲数
+    sendZanCount: 0,
+    totalRedCount: 0,
+    listenTime: 60000,          // 总听歌时长，毫秒
+    user: { userId, nickname, avatarUrl, ... }, // 当前查看者
+    popSongSource: 'ROOM',      // ROOM=房间推荐，OWNER=房主推荐
+    popSongDTOList: [{
+      songId, songName, artistNames, picUrl,
+      likeCnt, listenUserCnt, playCount, zan, redCnt
+    }],
+    listenUserList: [{ userId, nickname, avatarUrl, ... }]
+  }
+}
+```
+
+> 这是只读报告接口，不参与实时队列/播放控制。`popSongDTOList` 是报告页的“最受欢迎歌曲 TOP”，不是 `/wait/song/list` 的待播队列。
+
+#### 21. 社交 - 收藏表情
 
 说明 : 把聊天里收到的表情加入当前账号的网易云自定义表情。
 
@@ -4301,7 +4339,7 @@ data.nextAddSongDuration: 0   // 单位秒；创建成功时为 0（可加歌）
 
 > 表情消息本身通过 `/listentogether/multi/chat/send` 发送，`clientExt.emoji` 里带 `emojiId`、`emojiGroupId`、`emojiImgUrl`、`width`、`height`、`format`、`emojiName` 即可。
 
-#### 21. 社交 - 表情分组
+#### 22. 社交 - 表情分组
 
 说明 : 获取当前账号的自定义表情分组。
 
@@ -4311,7 +4349,7 @@ data.nextAddSongDuration: 0   // 单位秒；创建成功时为 0（可加歌）
 
 **返回 :** `data.emojiGroups[]`，其中 `edit=true` 的通常是当前账号可编辑的「自定义表情」分组。
 
-#### 22. 社交 - 表情分组详情
+#### 23. 社交 - 表情分组详情
 
 说明 : 分页读取某个表情分组里的表情。
 
@@ -4323,7 +4361,7 @@ data.nextAddSongDuration: 0   // 单位秒；创建成功时为 0（可加歌）
 
 **返回 :** `data.emojis[]`（`emojiId`、`emojiGroupId`、`emojiImgUrl`、`picId`、`width`、`height`、`format`），`data.page{size,cursor,more}`。
 
-#### 23. 社交 - 取消收藏表情
+#### 24. 社交 - 取消收藏表情
 
 说明 : 从当前账号的网易云自定义表情中移除已收藏的表情。
 
