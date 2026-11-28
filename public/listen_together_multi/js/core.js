@@ -300,6 +300,46 @@
 
   /* ---------------- 通用工具 ---------------- */
 
+  // Demo 分享码使用 URL-safe base64 字符集：A-Z a-z 0-9 - _
+  // 不使用 + / =，微信/QQ/微博等社交平台可以安全地保留这些字符。
+  const DEMO_SHARE_ALPHABET =
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+  const DEMO_SHARE_PREFIX = 'v1'
+  const DEMO_SHARE_CHARS = new Set(DEMO_SHARE_ALPHABET)
+
+  const encodeDemoNumber = (value) => {
+    let n = value
+    let out = ''
+    while (n > 0n) {
+      out = DEMO_SHARE_ALPHABET[Number(n % 64n)] + out
+      n /= 64n
+    }
+    return out || '0'
+  }
+
+  const decodeDemoNumber = (text) => {
+    let n = 0n
+    for (const ch of text) {
+      const index = DEMO_SHARE_ALPHABET.indexOf(ch)
+      if (index < 0) throw new Error('Invalid share character')
+      n = n * 64n + BigInt(index)
+    }
+    return n
+  }
+
+  const decodeDemoPacked = (n) => {
+    const uid = n & ((1n << 38n) - 1n)
+    const rest = n >> 38n
+    const stamp = rest & ((1n << 44n) - 1n)
+    const uuid = rest >> 44n
+    if (uuid >= 1n << 128n || stamp === 0n) return null
+    const roomId =
+      uuid.toString(16).padStart(32, '0') +
+      '_' +
+      stamp.toString().padStart(13, '0')
+    return { roomId, inviterUid: uid.toString() }
+  }
+
   const util = {
     escapeHtml(value) {
       return String(value == null ? '' : value)
@@ -394,6 +434,57 @@
         .trim()
         .replace(/^http:\/\//i, 'https://')
     },
+
+    // Demo 分享参数压缩：roomId = UUID(128bit)_TIMESTAMP(44bit)，
+    // inviterUid(38bit) 拼成一个大整数后用 base36 表示。
+    // 字符集只有 0-9a-z，微信/QQ/微博等社交平台不会把链接截断。
+    packDemoShare(roomId, inviterUid) {
+      if (typeof BigInt === 'undefined') return ''
+      const match = String(roomId || '').match(/^([0-9a-f]{32})_(\d{10,16})$/i)
+      if (!match) return ''
+      const uidText = String(inviterUid == null ? 0 : inviterUid)
+      if (!/^\d+$/.test(uidText)) return ''
+      const uuid = BigInt('0x' + match[1])
+      const stamp = BigInt(match[2])
+      const uid = BigInt(uidText)
+      if (stamp >= 1n << 44n || uid >= 1n << 38n) return ''
+      const packed = (((uuid << 44n) | stamp) << 38n) | uid
+      return DEMO_SHARE_PREFIX + encodeDemoNumber(packed)
+    },
+
+    unpackDemoShare(code) {
+      if (typeof BigInt === 'undefined') return null
+      const raw = String(code || '').trim()
+      if (!raw) return null
+      let n = null
+      if (raw.startsWith(DEMO_SHARE_PREFIX) && raw.length > 2) {
+        const payload = raw.slice(DEMO_SHARE_PREFIX.length)
+        if ([...payload].every((ch) => DEMO_SHARE_CHARS.has(ch))) {
+          try {
+            n = decodeDemoNumber(payload)
+          } catch (e) {
+            n = null
+          }
+        }
+      }
+      // 兼容 v97 的纯 base36 旧链接
+      if (n === null && /^[0-9a-z]+$/i.test(raw)) {
+        try {
+          let legacy = 0n
+          for (const ch of raw.toLowerCase()) {
+            const digit =
+              ch >= 'a' ? ch.charCodeAt(0) - 87 : ch.charCodeAt(0) - 48
+            legacy = legacy * 36n + BigInt(digit)
+          }
+          n = legacy
+        } catch (e) {
+          n = null
+        }
+      }
+      if (n === null) return null
+      return decodeDemoPacked(n)
+    },
+
     // 网易云图片 CDN 支持 param=WxH，按展示尺寸取图，避免整张原图
     imageUrl(url, size = 0) {
       const raw = util.secureUrl(url)

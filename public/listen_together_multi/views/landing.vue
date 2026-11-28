@@ -85,6 +85,16 @@
             >
           </div>
         </div>
+        <div v-if="landingOfficialUrl" class="lt-roominfo__actions">
+          <a
+            class="lt-btn lt-btn--soft lt-btn--sm"
+            :href="landingOfficialUrl"
+            target="_blank"
+            rel="noopener"
+          >
+            在网易云 App 打开官方房间
+          </a>
+        </div>
       </div>
       <div class="lt-modal__foot">
         <button class="lt-btn lt-btn--ghost" @click="dismissLanding">

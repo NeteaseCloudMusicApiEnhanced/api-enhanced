@@ -687,6 +687,20 @@
 }
 
 /* 选中的匹配用歌 */
+.lt-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  cursor: pointer;
+}
+
+.lt-check input {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--lt-accent);
+}
+
 .lt-landing__eyebrow {
   display: flex;
   align-items: center;

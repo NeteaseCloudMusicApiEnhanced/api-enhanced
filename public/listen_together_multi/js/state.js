@@ -127,6 +127,7 @@
       inputSongId: '',
       allowStranger: false,
       shareLinkInput: '',
+      demoShareCompact: false,
       shareResolving: false,
       joinForm: { roomId: '', inviterId: '' },
       joinOpen: false,

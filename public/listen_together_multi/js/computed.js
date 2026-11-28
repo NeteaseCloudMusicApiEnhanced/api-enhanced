@@ -22,7 +22,7 @@
       return `https://st.music.163.com/listen-together/multishare/index.html?roomId=${encodeURIComponent(this.roomInfo.roomId)}&inviterUid=${encodeURIComponent(inviterUid)}`
     },
 
-    demoShareUrl() {
+    demoShareRawUrl() {
       if (!this.roomInfo.roomId) return ''
       const inviterUid = this.account.userId || this.roomInfo.creatorId || 0
       const params = new URLSearchParams({
@@ -31,6 +31,20 @@
         from: 'demo',
       })
       return `${location.origin}/listen_together_multi/?${params.toString()}`
+    },
+
+    demoShareUrl() {
+      const raw = this.demoShareRawUrl
+      if (!raw || !this.demoShareCompact) return raw
+      const inviterUid = this.account.userId || this.roomInfo.creatorId || 0
+      const code = util.packDemoShare(this.roomInfo.roomId, inviterUid)
+      return code ? `${location.origin}/listen_together_multi/?r=${code}` : raw
+    },
+
+    landingOfficialUrl() {
+      if (!this.landingInfo || !this.landingInfo.roomId) return ''
+      const inviterUid = this.landingInfo.inviterUid || 0
+      return `https://st.music.163.com/listen-together/multishare/index.html?roomId=${encodeURIComponent(this.landingInfo.roomId)}&inviterUid=${encodeURIComponent(inviterUid)}`
     },
 
     roomStatusText() {

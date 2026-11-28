@@ -734,3 +734,21 @@ listen_together_multi/
 - 官方分享链接保持不变；`from=demo` 会显示「来自演示链接」标记。
 
 注意：新增/删除模板时同步更新 `views/manifest.json`，并 bump `boot.js` 的 `VERSION` 与 `index.html` 的 `?v=`。
+
+
+## 34. Demo 分享链接压缩与官方打开入口（v98）
+
+Demo 链接参数较长：
+
+```text
+?roomId=<32位hex>_<13位时间戳>&inviterUid=<10位数字>&from=demo
+```
+
+分享面板增加可选的「压缩链接」开关：
+
+- roomId 的 UUID（128bit）、时间戳（44bit）、inviterUid（38bit）拼成一个大整数，再用 **URL-safe base64（A-Z a-z 0-9 - _）** 编码，并加 `v1` 前缀；不使用 `+ / =`。
+- 字符集是 `A-Z a-z 0-9 - _`，比 ha.mr 的字符集保守，微信/QQ/微博不会把链接截断；同时兼容 v97 的纯 base36 旧链接。
+- 压缩后是 `?r=v1<base64url>`，约 37 字符；开关关闭时仍输出可读的原始参数。
+- 落地页同时识别 `?r=` 和 `?roomId=`，压缩参数解出后设置 `fromDemo`。
+- 分享面板和落地页都增加「在网易云 App 打开官方链接」，官方链接仍可直接复制。
+- 版本号 `?v=98`。

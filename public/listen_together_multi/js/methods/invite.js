@@ -22,11 +22,18 @@
     readInviteFromUrl() {
       try {
         const params = new URLSearchParams(location.search)
-        let roomId = params.get('roomId') || ''
+        const hash = location.hash
+          ? new URLSearchParams(location.hash.replace(/^#/, ''))
+          : null
+        const packed = params.get('r') || hash?.get('r') || ''
+        const decoded = packed ? util.unpackDemoShare(packed) : null
+        let roomId = decoded?.roomId || params.get('roomId') || ''
         let inviterUid =
-          params.get('inviterUid') || params.get('inviterId') || ''
-        if (!roomId && location.hash) {
-          const hash = new URLSearchParams(location.hash.replace(/^#/, ''))
+          decoded?.inviterUid ||
+          params.get('inviterUid') ||
+          params.get('inviterId') ||
+          ''
+        if (!roomId && hash) {
           roomId = hash.get('roomId') || ''
           inviterUid = inviterUid || hash.get('inviterUid') || ''
         }
@@ -34,7 +41,7 @@
         return {
           roomId: String(roomId),
           inviterUid: String(inviterUid || 0),
-          fromDemo: params.get('from') === 'demo',
+          fromDemo: !!decoded || params.get('from') === 'demo',
         }
       } catch (e) {
         return null

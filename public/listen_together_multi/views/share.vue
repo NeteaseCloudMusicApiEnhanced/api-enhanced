@@ -27,6 +27,10 @@
           <span class="lt-field__hint">
             好友打开后会先看到房间、歌曲和成员预览，登录 demo 后即可加入。
           </span>
+          <label class="lt-check lt-field__hint">
+            <input v-model="demoShareCompact" type="checkbox" />
+            <span>压缩链接（A-Z a-z 0-9 - _，约 37 字符，可选）</span>
+          </label>
         </div>
         <div class="lt-field">
           <label class="lt-field__label">房间链接（官方分享格式）</label>
@@ -38,6 +42,16 @@
             >
               复制
             </button>
+          </div>
+          <div class="lt-roominfo__actions">
+            <a
+              class="lt-btn lt-btn--soft lt-btn--sm"
+              :href="shareUrl"
+              target="_blank"
+              rel="noopener"
+            >
+              在网易云 App 打开官方链接
+            </a>
           </div>
         </div>
         <div class="lt-field">
