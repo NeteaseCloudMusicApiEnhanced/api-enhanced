@@ -4213,6 +4213,33 @@ data.nextAddSongDuration: 0   // 单位秒；创建成功时为 0（可加歌）
 }
 ```
 
+#### 12.3 多人一起听 - 选歌面板推荐歌曲
+
+说明 : 官方选歌面板会把服务端推荐的歌曲标记并置顶。推荐歌曲的算法在服务端，客户端不做本地打分。
+
+**接口地址 :** `/listentogether/multi/playlist/song/rcmd`
+
+**请求方式 :** `GET`
+
+**必选参数 :**
+- `playlistId` : 选歌面板当前歌单 ID
+- `roomId` : 一起听房间 ID
+
+**返回 :** `data` 为数组；每项至少包含：
+
+```js
+{
+  songData: {
+    id, name, ar, al, alia, ...
+  },
+  rcmdTag: '推荐标签'
+}
+```
+
+> 官方 RN 拿到后会给每首推荐歌加 `isRecommend: true` 和 `rcmdTag`，按歌曲 ID 建 `recommendSongObj`，再把推荐数组拼到普通歌单前面，所以推荐项显示在顶部。`rcmdTag` 由服务端下发，客户端只负责标记、去重和排序位置。
+>
+> 没有活动房间或当前没有推荐结果时，`data` 可能是空数组；需要用活动房间的 `playlistId` + `roomId` 测试。
+
 #### 13. 多人一起听 - 获取聊天室地址
 
 说明 : 独立/匿名聊天室模式使用；普通 IM 模式优先用上面的 `chatroom/token`。

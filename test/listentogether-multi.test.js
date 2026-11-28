@@ -5,6 +5,7 @@ const songInfo = require('../module/listentogether_multi_played_song_info')
 const record = require('../module/listentogether_multi_record')
 const roomUserInfo = require('../module/listentogether_multi_match_room_user_info')
 const roomUserList = require('../module/listentogether_multi_match_room_user_list')
+const playlistRcmd = require('../module/listentogether_multi_playlist_song_rcmd')
 const mutual = require('../module/listentogether_mutual_follows_get_v2')
 const collect = require('../module/social_emoji_collect')
 const cancel = require('../module/social_emoji_cancel')
@@ -97,6 +98,32 @@ describe('multi-listen endpoints used by music-party', () => {
       '/api/listen/together/multi/match/room/user/list',
     )
     assert.deepStrictEqual(call.data, { roomId: 'r_1' })
+  })
+
+  it('builds the song-picker recommendation request', () => {
+    const call = capture(playlistRcmd, {
+      playlistId: '12779847433',
+      roomId: 'r_1',
+    })
+    assert.strictEqual(
+      call.uri,
+      '/api/listen/together/multi/playlist/song/rcmd',
+    )
+    assert.deepStrictEqual(call.data, {
+      playlistId: '12779847433',
+      roomId: 'r_1',
+    })
+  })
+
+  it('requires playlistId and roomId for song recommendations', () => {
+    assert.throws(
+      () => capture(playlistRcmd, { roomId: 'r_1' }),
+      /playlistId 和 roomId 必填/,
+    )
+    assert.throws(
+      () => capture(playlistRcmd, { playlistId: '12779847433' }),
+      /playlistId 和 roomId 必填/,
+    )
   })
 
   it('builds the invite-panel request', () => {
