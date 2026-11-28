@@ -703,7 +703,8 @@ listen_together_multi/
 - HTTP：请求和响应（含 method/url/params/data/status/duration/response）通过 axios 拦截器记录；`api` 和全局 `axios` 都覆盖。
 - IM：`handleImMessage` 解析前后记录 `{ type, content, payload, msg }`。
 - 敏感字段（cookie / set-cookie / authorization / token / MUSIC_U / __csrf 等）统一脱敏；数组/深度有上限。
+- 嵌套 JSON 字符串（例如 IM 的 `msg.content` / `custom`）会解析成对象；`[Circular]` 只在真正的祖先链循环时出现，兄弟节点复用同一对象不再误判。
 - 日志条目带 `payload` 对象，点击「查看 JSON」用 vendor 的 `json-formatter-js` 渲染；UMD 自带样式，按 `Infinity` 展开所有嵌套节点，带 hover preview。
-- 浏览器 DevTools console 仍输出：`console.groupCollapsed` 包住整条记录，内部先列 raw JSON（字符串，默认折叠），再用 `console.group('parsed JSON')` + `console.dir(payload, { depth: null })` 展开 parsed；不开启调试时不产生 HTTP/IM 噪声。
+- 浏览器 DevTools console 仍输出：外层 `console.groupCollapsed` 包住整条记录；内部默认展开 `console.group('parsed JSON')` + `console.dir(parsed, { depth: null })`。如果 payload 里存在字符串形式的 JSON，再追加 `console.group('expanded string JSON')` + `console.dir(expanded, { depth: null })`；没有字符串 JSON 时只有 parsed 组。
 - 日志开关默认关闭，放在「工作日志」页签顶部（未开启时显示「开始录制」，录制中显示红点和「停止录制」），调试面板也保留同一开关；设置页不再重复放置，避免用户误以为开启筛选就等于开启采集。日志上限 1000 条。
-- 版本号 `?v=93`。
+- 版本号 `?v=94`。

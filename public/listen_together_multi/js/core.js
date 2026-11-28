@@ -58,12 +58,13 @@
   }
 
   /**
-   * log(level, module, message, data, payload)
+   * log(level, module, message, data, payload, payloadMeta)
    * payload 是结构化对象时会写入日志并交给 JSON viewer；浏览器控制台用
-   * console.group 输出：原始 JSON 折叠，展开后的 parsed 组默认展开。
+   * 折叠的 console.group 包住 parsed JSON，以及（如果有字符串 JSON）
+   * expanded string JSON 两个子组。
    * 兼容旧调用 log(module, message, data)，旧调用统一记为 info。
    */
-  const log = (level, module, msg, data, payload) => {
+  const log = (level, module, msg, data, payload, payloadMeta) => {
     if (!Object.prototype.hasOwnProperty.call(LOG_LEVELS, level)) {
       // 旧签名 log(module, message, data?)：第二个参数是 message，
       // 第三个参数才是 data；没有第三个参数时不要把它重复写进 data。
@@ -89,18 +90,26 @@
     const stamp = new Date(now).toLocaleTimeString()
     const label = `[${stamp}] [${normalizedLevel.toUpperCase()}] [${normalizedModule}] ${text}`
     if (payload !== undefined) {
-      // raw JSON 默认折叠；展开 console group 后 parsed JSON 组默认展开
+      const parsed =
+        payloadMeta && payloadMeta.parsed !== undefined
+          ? payloadMeta.parsed
+          : payload
+      const expanded =
+        payloadMeta && payloadMeta.expanded !== undefined
+          ? payloadMeta.expanded
+          : payload
+      // 外层默认折叠；内层 parsed 组默认展开
       console.groupCollapsed(label)
       try {
-        console.log(
-          'raw JSON',
-          typeof payload === 'string'
-            ? payload
-            : JSON.stringify(payload, null, 2),
-        )
         console.group('parsed JSON')
-        console.dir(payload, { depth: null })
+        console.dir(parsed, { depth: null })
         console.groupEnd()
+        // 只有 payload 里确实存在字符串形式的 JSON 时才加第二个组
+        if (payloadMeta && payloadMeta.hasExpandedStringJson) {
+          console.group('expanded string JSON')
+          console.dir(expanded, { depth: null })
+          console.groupEnd()
+        }
       } finally {
         console.groupEnd()
       }

@@ -13,8 +13,38 @@
   const MAX_ARRAY = 200
   const MAX_KEYS = 200
 
-  function sanitize(value, depth = 0, seen = new WeakSet()) {
+  function parseJsonString(value) {
+    const text = value.trim()
+    if (
+      text.length < 2 ||
+      text.length > 200000 ||
+      (text[0] !== '{' && text[0] !== '[')
+    ) {
+      return value
+    }
+    try {
+      const parsed = JSON.parse(text)
+      return parsed && typeof parsed === 'object' ? parsed : value
+    } catch (e) {
+      return value
+    }
+  }
+
+  function sanitize(
+    value,
+    depth = 0,
+    ancestors = new WeakSet(),
+    parseStrings = true,
+    stats = null,
+  ) {
     if (value === null || value === undefined) return value
+    if (typeof value === 'string') {
+      if (!parseStrings) return value
+      const parsed = parseJsonString(value)
+      if (parsed === value) return value
+      if (stats) stats.expanded += 1
+      return sanitize(parsed, depth, ancestors, true, stats)
+    }
     if (typeof value !== 'object') return value
     if (value instanceof Date) return value.toISOString()
     if (value instanceof Error)
@@ -22,20 +52,38 @@
     if (value instanceof FormData) return '[FormData]'
     if (value instanceof Blob) return '[Blob]'
     if (depth >= MAX_DEPTH) return '[Max depth]'
-    if (seen.has(value)) return '[Circular]'
-    seen.add(value)
+    // 只把“当前祖先链”上的重复引用视为循环；兄弟节点复用同一对象
+    // （例如 serverExt 同时出现在 payload 和 msg.payload）不能误判成 Circular。
+    if (ancestors.has(value)) return '[Circular]'
+    ancestors.add(value)
+    let result
     if (Array.isArray(value)) {
-      return value
+      result = value
         .slice(0, MAX_ARRAY)
-        .map((item) => sanitize(item, depth + 1, seen))
+        .map((item) =>
+          sanitize(item, depth + 1, ancestors, parseStrings, stats),
+        )
+    } else {
+      result = {}
+      for (const key of Object.keys(value).slice(0, MAX_KEYS)) {
+        result[key] = REDACT_KEYS.test(key)
+          ? '***'
+          : sanitize(value[key], depth + 1, ancestors, parseStrings, stats)
+      }
     }
-    const result = {}
-    for (const key of Object.keys(value).slice(0, MAX_KEYS)) {
-      result[key] = REDACT_KEYS.test(key)
-        ? '***'
-        : sanitize(value[key], depth + 1, seen)
-    }
+    ancestors.delete(value)
     return result
+  }
+
+  function prepareDebugPayload(payload) {
+    const parsed = sanitize(payload, 0, new WeakSet(), false)
+    const stats = { expanded: 0 }
+    const expanded = sanitize(payload, 0, new WeakSet(), true, stats)
+    return {
+      parsed,
+      expanded,
+      hasExpandedStringJson: stats.expanded > 0,
+    }
   }
 
   let jsonPromise = null
@@ -88,17 +136,19 @@
   function debugLog(module, msg, payload, level = 'debug') {
     const vm = window.LT.vm
     if (!vm || !vm.debugCapture) return false
-    const safe = sanitize(payload)
-    if (safe === undefined) {
+    const prepared = prepareDebugPayload(payload)
+    if (prepared.expanded === undefined) {
       log(level, module, msg)
       return true
     }
-    log(level, module, msg, '', safe)
+    log(level, module, msg, '', prepared.expanded, prepared)
     return true
   }
 
   window.LT.debugMethods = debugMethods
   window.LT.debugLog = debugLog
   window.LT.ensureJsonFormatter = ensureJsonFormatter
-  window.LT.sanitizeDebugPayload = sanitize
+  window.LT.prepareDebugPayload = prepareDebugPayload
+  window.LT.sanitizeDebugPayload = (value) =>
+    prepareDebugPayload(value).expanded
 })()
