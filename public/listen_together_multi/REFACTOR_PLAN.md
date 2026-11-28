@@ -783,3 +783,16 @@ Demo 链接参数较长：
 - `loadMoreChat` 增加 token；用户向下滚动时取消，旧响应不会插入列表。
 - 没有新消息、cursor 没前进或返回空页时直接 `chatMore = false`，避免空页死循环。
 - 版本号 `?v=100`。
+
+
+## 37. 发送消息后自动贴底（v101）
+
+现象：手动往上翻聊天后发送消息，消息虽然发出，但视图不回到最新消息。
+
+原因：发送成功只设置了 `chatAtBottom = true`；随后 `fetchChat` 用 DOM 距离判断 `wasAtBottom`，用户当前还在上方，于是跳过了滚动。
+
+修复：
+
+- `fetchChat` / `appendChatMessage` 判断贴底时使用 `chatAtBottom || chatNearBottom()`；发送时设置的状态优先。
+- 发送成功后额外调用一次 `scrollChat(true)`，即使历史接口没有返回新消息也回到最新位置。
+- 版本号 `?v=101`。

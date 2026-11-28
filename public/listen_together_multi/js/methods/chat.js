@@ -103,7 +103,7 @@
           }
         }
 
-        const wasAtBottom = this.chatNearBottom()
+        const wasAtBottom = this.chatAtBottom || this.chatNearBottom()
         this.chatHistory = merged
         if (this.chatOpen && wasAtBottom) {
           this.chatAtBottom = true
@@ -320,7 +320,7 @@
       ) {
         return false
       }
-      const wasAtBottom = this.chatNearBottom()
+      const wasAtBottom = this.chatAtBottom || this.chatNearBottom()
       const visible =
         this.chatOpen &&
         this.chatTab === 'chat' &&
@@ -366,6 +366,8 @@
           if (this.chatInput.trim() === content) this.setChatInput('')
           this.chatAtBottom = true
           await this.fetchChat()
+          // 发送成功后即使历史接口没有返回新消息，也要回到最新位置
+          this.scrollChat(true)
         } else {
           this.toast('发送失败：' + (res.data.message || '未知错误'), 'error')
         }
