@@ -4240,6 +4240,67 @@ data.nextAddSongDuration: 0   // 单位秒；创建成功时为 0（可加歌）
 >
 > 没有活动房间或当前没有推荐结果时，`data` 可能是空数组；需要用活动房间的 `playlistId` + `roomId` 测试。
 
+#### 12.4 多人一起听 - 房间辅助接口
+
+以下接口均来自官方 `rn-lt-chat-list` / `rn-colisteners` / `rn-ai-listen-together-user` / `rn-tt-search`，用于聊天表情、隐私、房间标签、正在听用户和 AI 角色。
+
+| 接口 | 主要参数 | 说明 |
+| --- | --- | --- |
+| `/listentogether/emoticon/get` | `scenes`：JSON 数组字符串 | 获取一起听聊天表情；返回 `data.result` |
+| `/listentogether/emoticon/report` | 表情/举报相关字段 | 举报表情 |
+| `/listentogether/listening/privacy/get` | 无 | 获取一起听隐私开关；实测返回 `visibleStatus`、`inviteEnabled`、`entranceStatus`、`streakSwitch` |
+| `/listentogether/listening/privacy/update` | `privacyKey`、`value` | 更新隐私开关 |
+| `/listentogether/multi/match/chatPinnedMessage/operate` | 置顶消息操作字段 | 房间置顶消息 |
+| `/listentogether/multi/room/tag` | 房间标签字段 | 房间标签 |
+| `/listentogether/song/listening/users` | `songId`，可选翻页 | 正在听这首歌的用户；返回 `users`、`nextPage`、`hasMore` 等 |
+| `/listentogether/virtual/characters/list` | 无 | AI 一起听虚拟角色列表 |
+| `/listentogether/ask/for/vip` | 房间/用户相关字段 | 请求 VIP 表情/权益 |
+| `/listentogether/multi/song/privilege/check` | `ids`：JSON 数组字符串 | 检查歌曲能否被推荐；内部请求路径是官方拼写 `/api/lisetn/together/...` |
+
+调用例子：
+
+```text
+/listentogether/emoticon/get?scenes=%5B%22chat%22%5D
+/listentogether/listening/privacy/get
+/listentogether/song/listening/users?songId=1901371647
+/listentogether/multi/song/privilege/check?ids=%5B%221901371647%22%5D
+```
+
+#### 12.5 关注一起听 - 房间与成员
+
+这些接口属于「关注一起听」，不是多人匹配房，但官方同一套 RN 组件会调用。
+
+| 接口 | 主要参数 | 说明 |
+| --- | --- | --- |
+| `/follow/listen/status/get` | 无 | 关注一起听状态、房间信息、置顶用户等 |
+| `/follow/listen/room/latest/info` | `roomId` | 房间最新信息 |
+| `/follow/listen/room/user/top/list` | `roomId` | 成员/贡献榜 |
+| `/follow/listen/room/user/info` | `roomId`、`userId` | 成员详情 |
+| `/follow/listen/room/kick` | `roomId`、`userId` | 移出成员 |
+| `/follow/listen/room/pinnedMessage/get` | `roomId` | 置顶消息 |
+| `/follow/listen/room/song/zan` | 房间/歌曲字段 | 点赞房间歌曲 |
+| `/follow/listen/room/rcmd/list` | `page`、`playingSongId`、`songSource`、`sessionId` | 房间推荐流；`page` 是 JSON 字符串 |
+
+调用例子：
+
+```text
+/follow/listen/status/get
+/follow/listen/room/latest/info?roomId=<roomId>
+/follow/listen/room/user/info?roomId=<roomId>&userId=<uid>
+```
+
+#### 12.6 特殊房 IM 与表情上传
+
+| 接口 | 主要参数 | 说明 |
+| --- | --- | --- |
+| `/middle/im/chatroom/special/send` | 与 `middle/im/chatroom/send` 相同 | 特殊房/活动房发送聊天消息 |
+| `/social/emoji/upload` | `imgs`：JSON 数组字符串 | 上传自定义表情 |
+
+```text
+/middle/im/chatroom/special/send
+/social/emoji/upload
+```
+
 #### 13. 多人一起听 - 获取聊天室地址
 
 说明 : 独立/匿名聊天室模式使用；普通 IM 模式优先用上面的 `chatroom/token`。
