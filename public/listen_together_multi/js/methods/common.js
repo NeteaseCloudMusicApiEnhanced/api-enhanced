@@ -242,11 +242,31 @@
       else this.scrollChat()
     },
 
+    setChatScrollTop(el, top) {
+      if (!el) return
+      this._chatAutoScroll = true
+      el.scrollTop = top
+      if (this._chatAutoScrollFrame) {
+        cancelAnimationFrame(this._chatAutoScrollFrame)
+      }
+      const clear = () => {
+        this._chatAutoScroll = false
+        this._chatAutoScrollFrame = null
+      }
+      // 两帧后再允许 onChatScroll 判断用户方向，避免程序化贴底/补偿
+      // 被误当成用户滚动而触发加载更早消息。
+      this._chatAutoScrollFrame = requestAnimationFrame(() => {
+        this._chatAutoScrollFrame = requestAnimationFrame(clear)
+      })
+    },
+
     scrollChat(force = false) {
       this.$nextTick(() => {
         const el = document.getElementById('chatList')
         if (!el) return
-        if (force || this.chatAtBottom) el.scrollTop = el.scrollHeight
+        if (force || this.chatAtBottom) {
+          this.setChatScrollTop(el, el.scrollHeight)
+        }
       })
     },
 

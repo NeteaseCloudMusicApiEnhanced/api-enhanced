@@ -768,3 +768,18 @@ Demo 链接参数较长：
   - 不贴底：按 `previousTop + (scrollHeight - previousHeight)` 保持当前阅读位置。
 - `fetchChat` 和 `appendChatMessage` 也在更新列表前用 DOM 判断，而不是只信可能过期的 `chatAtBottom`。
 - 版本号 `?v=99`。
+
+
+## 36. 聊天加载更早消息的方向判断（v100）
+
+原逻辑只判断 `scrollTop < 48`，不判断方向：只要“加载更早消息”按钮可见，用户从顶部往下滚也会触发；同时 silent 预取/程序化滚动可能反复触发同一页。
+
+修复：
+
+- `onChatScroll` 记录前后 `scrollTop`：
+  - `delta < -2` 且 `scrollTop < 48` 才自动加载；
+  - `delta > 2` 时不加载，并取消正在进行的更早消息请求。
+- `setChatScrollTop()` 包住程序化滚动，双 rAF 后再恢复用户方向判断，避免贴底/补偿自身触发加载。
+- `loadMoreChat` 增加 token；用户向下滚动时取消，旧响应不会插入列表。
+- 没有新消息、cursor 没前进或返回空页时直接 `chatMore = false`，避免空页死循环。
+- 版本号 `?v=100`。

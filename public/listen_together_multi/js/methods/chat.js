@@ -119,6 +119,7 @@
       if (!roomId || this.chatLoadingMore) return
       if (!this.chatMore || !this.chatCursor) return
       const generation = this.pollGeneration
+      const token = (this._chatLoadToken = (this._chatLoadToken || 0) + 1)
       this.chatLoadingMore = true
       const box = document.getElementById('chatList')
       const previousHeight = box ? box.scrollHeight : 0
@@ -139,12 +140,19 @@
           },
         })
         if (!this.chatRequestCurrent(roomId, generation)) return
+        if (token !== this._chatLoadToken) return
         const data = res.data?.data
         if (res.data.code !== 200 || !Array.isArray(data?.records)) return
         this.updateUpCntFromRecords(data.records)
         const older = this.filterChatRecords(data.records)
-        this.chatCursor = data.page?.cursor || ''
+        const previousCursor = this.chatCursor
+        const nextCursor = data.page?.cursor || ''
+        this.chatCursor = nextCursor
         this.chatMore = data.page?.more === true
+        // 没有新消息或 cursor 没前进时停止，避免反复触发同一个空页
+        if (!older.length || !nextCursor || nextCursor === previousCursor) {
+          this.chatMore = false
+        }
         this.chatHistory = this.mergeChatMessages(older, this.chatHistory)
 
         // 即使是 silent 预取，也不能让已经贴着底部的用户被新插入的
@@ -155,17 +163,27 @@
             if (!el) return
             if (wasAtBottom) {
               this.chatAtBottom = true
-              el.scrollTop = el.scrollHeight
+              this.setChatScrollTop(el, el.scrollHeight)
             } else {
-              el.scrollTop = previousTop + (el.scrollHeight - previousHeight)
+              this.setChatScrollTop(
+                el,
+                previousTop + (el.scrollHeight - previousHeight),
+              )
             }
           })
         }
       } catch (e) {
         log('error', 'Chat', '加载更早消息失败', e?.message || e)
       } finally {
-        this.chatLoadingMore = false
+        if (token === this._chatLoadToken) this.chatLoadingMore = false
       }
+    },
+
+    cancelLoadMoreChat() {
+      if (!this.chatLoadingMore) return
+      // 让在途响应失效；用户已经往下滚，不再把旧页插回列表。
+      this._chatLoadToken = (this._chatLoadToken || 0) + 1
+      this.chatLoadingMore = false
     },
 
     filterChatRecords(records) {
@@ -527,13 +545,27 @@
     onChatScroll(event) {
       const el = event.target
       if (!el) return
+      const previousTop = this._chatLastScrollTop
+      this._chatLastScrollTop = el.scrollTop
+      const delta = previousTop === undefined ? 0 : el.scrollTop - previousTop
       const distance = el.scrollHeight - el.scrollTop - el.clientHeight
       this.chatAtBottom = distance < 64
       if (this.chatAtBottom && this.chatUnread) {
         this.chatUnread = 0
         this.chatUnreadAnchor = ''
       }
-      if (el.scrollTop < 48 && this.chatMore && !this.chatLoadingMore) {
+      // 程序化贴底 / 历史补偿产生的 scroll 事件不算用户方向
+      if (this._chatAutoScroll) return
+      // 只有向上滚动到顶部才加载更早消息；向下滚动不触发，且取消在途加载
+      if (delta > 2 && this.chatLoadingMore) {
+        this.cancelLoadMoreChat()
+      }
+      if (
+        delta < -2 &&
+        el.scrollTop < 48 &&
+        this.chatMore &&
+        !this.chatLoadingMore
+      ) {
         this.loadMoreChat()
       }
     },
