@@ -254,8 +254,8 @@ com.netease.cloudmusic.module.listentogether.im.AbsListenTogetherMsg
 
 注意：
 
-- `onlineUserInfos` 可能只给**子集**，每次推送的人也不同；客户端应按 uid 累积，不要直接替换全量列表。
-- `onlineNums` 是总人数，可用于上限校验。
+- `onlineUserInfos` 可能只给**子集**；客户端不应累积长期成员缓存，而应把本批名单作为临时占位，立即请求 `/room/user/list`，HTTP 返回后用完整目录替换。
+- `onlineNums` 是总人数，可用于临时显示和上限校验。
 - `nextSongRcmd` / `playingSongRcmd` 只是推荐人信息，不是完整歌曲对象。
 - `currentSongBizId` / `nextSongBizId` 可用来判断当前/下一首是否变化。
 
@@ -540,6 +540,6 @@ com/netease/cloudmusic/module/listentogether/meta/followlisten/im/
 - 浏览器 NIM SDK 设置 `binaryWebsocket: false` 后，WebSocket 面板可以直接看到 JSON 帧。
 - 不要只看 `msg.content`：`msg.custom.serverExt` 才是多人房业务类型的主要来源。
 - 系统/互动消息没有稳定 `msgId`，用 `serverSeq` 或「文本 + 4 秒窗口」去重。
-- 成员列表按 uid 累积，不能把每次 30005 当成完整名单。
+- 成员目录以 HTTP `/room/user/list` 为准；30005 只触发刷新，HTTP 返回前用本批名单临时占位。
 - `serverExt.content` 既可能是对象也可能是 JSON 字符串；解析函数应两种都支持。
 - 生产环境不要把 NIM `token`、Cookie、`authorization` 打印到日志。
