@@ -11,6 +11,7 @@ module.exports = (query, request) => {
       formerSongId: query.formerSongId,
       targetSongId: query.targetSongId,
       clientSeq: query.clientSeq,
+      triggerType: query.triggerType,
     }),
   }
   return request(
