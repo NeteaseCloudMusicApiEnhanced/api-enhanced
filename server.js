@@ -36,6 +36,7 @@ const VERSION_CHECK_RESULT = {
  *   port?: number,
  *   host?: string,
  *   checkVersion?: boolean,
+ *   onListenError?: (err: NodeJS.ErrnoException) => void,
  *   moduleDefs?: ModuleDefinition[]
  * }} NcmApiOptions
  */
@@ -448,7 +449,26 @@ async function serveNcmApi(options) {
 
   /** @type {import('express').Express & ExpressExtension} */
   const appExt = app
-  appExt.server = app.listen(port, host, () => {
+  // Express 5 passes listen errors (such as EADDRINUSE) to this callback
+  // instead of emitting an uncaught error event. Handle `err` explicitly so
+  // bind failures do not log a false startup banner and exit with code 0.
+  appExt.server = app.listen(port, host, (err) => {
+    if (err) {
+      logger.error(
+        `Server failed to start on ${host ? host : 'localhost'}:${port} -> ${err.code || err.message}`,
+      )
+      if (err.code === 'EADDRINUSE') {
+        logger.error(
+          `Port ${port} is already in use. Change PORT in .env or free the port.`,
+        )
+      }
+      if (typeof options.onListenError === 'function') {
+        options.onListenError(err)
+        return
+      }
+      process.exit(1)
+      return
+    }
     console.log(`
  █████╗ ██████╗ ██╗      ███████╗███╗   ██╗██╗  ██╗ █████╗ ███╗   ██╗ ██████╗███████╗██████╗ 
 ██╔══██╗██╔══██╗██║      ██╔════╝████╗  ██║██║  ██║██╔══██╗████╗  ██║██╔════╝██╔════╝██╔══██╗
