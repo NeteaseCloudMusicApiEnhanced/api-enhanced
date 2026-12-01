@@ -3,8 +3,8 @@ const fs = require('fs')
 const path = require('path')
 const express = require('express')
 const request = require('./util/request')
+const axios = require('axios')
 const packageJSON = require('./package.json')
-const exec = require('child_process').exec
 const cache = require('./util/apicache').middleware
 const { cookieToJson, getCookieHeader, hasCookie } = require('./util/index')
 const fileUpload = require('express-fileupload')
@@ -36,6 +36,7 @@ const VERSION_CHECK_RESULT = {
  *   port?: number,
  *   host?: string,
  *   checkVersion?: boolean,
+ *   checkVersionFn?: () => Promise<VersionCheckResult>,
  *   moduleDefs?: ModuleDefinition[]
  * }} NcmApiOptions
  */
@@ -91,41 +92,120 @@ async function getModulesDefinitions(
   return modules
 }
 
+const VERSION_CHECK_TIMEOUT_MS = 5000
+const DEFAULT_NPM_REGISTRY = 'https://registry.npmjs.org'
+
+/**
+ * Compare two numeric semver strings (major.minor.patch).
+ * Returns -1 if current < latest, 0 if equal or unparseable, 1 if current > latest.
+ *
+ * @param {string} current
+ * @param {string} latest
+ * @returns {number}
+ */
+function compareSemver(current, latest) {
+  const parse = (v) => {
+    const match = String(v || '')
+      .trim()
+      .replace(/^v/i, '')
+      .match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/)
+    if (!match) return null
+    return {
+      nums: [Number(match[1]), Number(match[2]), Number(match[3])],
+      prerelease: match[4] || '',
+    }
+  }
+  const a = parse(current)
+  const b = parse(latest)
+  if (!a || !b) return 0
+  for (let i = 0; i < 3; i += 1) {
+    if (a.nums[i] !== b.nums[i]) {
+      return a.nums[i] < b.nums[i] ? -1 : 1
+    }
+  }
+  if (a.prerelease && !b.prerelease) return -1
+  if (!a.prerelease && b.prerelease) return 1
+  if (a.prerelease !== b.prerelease) {
+    return a.prerelease < b.prerelease ? -1 : 1
+  }
+  return 0
+}
+
+/**
+ * Resolve the npm registry base URL for version checks.
+ *
+ * @returns {string}
+ */
+function resolveNpmRegistry() {
+  const raw = (
+    process.env.NPM_CONFIG_REGISTRY ||
+    process.env.npm_config_registry ||
+    DEFAULT_NPM_REGISTRY
+  ).trim()
+  return (raw || DEFAULT_NPM_REGISTRY).replace(/\/+$/, '')
+}
+
+/**
+ * Return whether startup version checks are explicitly disabled via env.
+ *
+ * @returns {boolean}
+ */
+function isVersionCheckDisabled() {
+  const raw = String(process.env.DISABLE_VERSION_CHECK || '')
+    .trim()
+    .toLowerCase()
+  return raw === 'true' || raw === '1' || raw === 'yes'
+}
+
 /**
  * Check if the version of this API is latest.
  *
+ * @param {{ timeoutMs?: number, registry?: string, httpGet?: typeof axios.get }} [checkOptions]
  * @returns {Promise<VersionCheckResult>} If true, this API is up-to-date;
  * otherwise, this API should be upgraded and you would
  * need to notify users to upgrade it manually.
  */
-async function checkVersion() {
-  return new Promise((resolve) => {
-    exec('npm info NeteaseCloudMusicApiEnhanced version', (err, stdout) => {
-      if (!err) {
-        let version = stdout.trim()
+async function checkVersion(checkOptions = {}) {
+  const timeoutMs =
+    typeof checkOptions.timeoutMs === 'number' && checkOptions.timeoutMs > 0
+      ? checkOptions.timeoutMs
+      : VERSION_CHECK_TIMEOUT_MS
+  const registry = (checkOptions.registry || resolveNpmRegistry()).replace(
+    /\/+$/,
+    '',
+  )
+  const httpGet = checkOptions.httpGet || axios.get
+  const url = `${registry}/${encodeURIComponent(packageJSON.name)}/latest`
 
-        /**
-         * @param {VERSION_CHECK_RESULT} status
-         */
-        const resolveStatus = (status) =>
-          resolve({
-            status,
-            ourVersion: packageJSON.version,
-            npmVersion: version,
-          })
-
-        resolveStatus(
-          packageJSON.version < version
-            ? VERSION_CHECK_RESULT.NOT_LATEST
-            : VERSION_CHECK_RESULT.LATEST,
-        )
-      } else {
-        resolve({
-          status: VERSION_CHECK_RESULT.FAILED,
-        })
-      }
+  try {
+    const res = await httpGet(url, {
+      timeout: timeoutMs,
+      headers: {
+        Accept: 'application/vnd.npm.install-v1+json, application/json',
+      },
     })
-  })
+    const version =
+      res && res.data && typeof res.data.version === 'string'
+        ? res.data.version.trim()
+        : ''
+    if (!version) {
+      return {
+        status: VERSION_CHECK_RESULT.FAILED,
+      }
+    }
+    return {
+      status:
+        compareSemver(packageJSON.version, version) < 0
+          ? VERSION_CHECK_RESULT.NOT_LATEST
+          : VERSION_CHECK_RESULT.LATEST,
+      ourVersion: packageJSON.version,
+      npmVersion: version,
+    }
+  } catch {
+    return {
+      status: VERSION_CHECK_RESULT.FAILED,
+    }
+  }
 }
 
 function parseCorsAllowOrigins(corsAllowOrigin) {
@@ -428,21 +508,7 @@ async function serveNcmApi(options) {
 
   const spinner = createConsoleSpinner('服务启动中')
 
-  const checkVersionSubmission =
-    options.checkVersion &&
-    checkVersion().then(({ npmVersion, ourVersion, status }) => {
-      if (status == VERSION_CHECK_RESULT.NOT_LATEST) {
-        logger.warn(
-          `最新版本: ${npmVersion}, 当前版本: ${ourVersion}, 请及时更新`,
-        )
-      }
-    })
-  const constructServerSubmission = constructServer(options.moduleDefs)
-
-  const [_, app] = await Promise.all([
-    checkVersionSubmission,
-    constructServerSubmission,
-  ])
+  const app = await constructServer(options.moduleDefs)
 
   spinner.stop()
 
@@ -460,6 +526,23 @@ async function serveNcmApi(options) {
     logger.info(
       `Server started successfully @ http://${host ? host : 'localhost'}:${port}`,
     )
+
+    if (options.checkVersion && !isVersionCheckDisabled()) {
+      const checkFn =
+        typeof options.checkVersionFn === 'function'
+          ? options.checkVersionFn
+          : checkVersion
+      Promise.resolve()
+        .then(() => checkFn())
+        .then((result) => {
+          if (result && result.status === VERSION_CHECK_RESULT.NOT_LATEST) {
+            logger.warn(
+              `最新版本: ${result.npmVersion}, 当前版本: ${result.ourVersion}, 请及时更新`,
+            )
+          }
+        })
+        .catch(() => {})
+    }
   })
 
   return appExt
@@ -468,4 +551,7 @@ async function serveNcmApi(options) {
 module.exports = {
   serveNcmApi,
   getModulesDefinitions,
+  checkVersion,
+  compareSemver,
+  VERSION_CHECK_RESULT,
 }
