@@ -232,7 +232,7 @@ flowchart LR
 >
 > 自动跟随每 500ms 检查一次，并带滞回：偏差 >0.5s 才开始变速（最高 ±5%），已经在校正时直到 <0.15s 才恢复 1x，>2s 才硬 seek。这样不会在 0.4s 附近来回切 1x / 倍速。日志会打印「自动跟随: 偏差 ...，开始变速 / 倍速 / 硬 seek / 恢复 1x」；倍速日志最多 3s 一条，硬 seek 逐次记录。
 
-> 已播接口按赞数排序，客户端展示时按 `playEnd` 倒序；切歌增量也用 `playEnd`，不要把接口第一页当时间边界。
+> 已播接口用 `sort=2` 按 `playEnd` 时间倒序；切歌增量也用 `playEnd`。
 
 > 队列与点歌人：`/wait/song/list` 返回的 `roomTagList` 会显示在房间标题下；`songLists[].rcmdUid` / `nickname` 会显示为点歌人（系统推荐是 `rcmdUid=0`）。`song/operate` 的参数规则：`operate=1`（推歌）只传 `songId`，不传 `bizId`；`operate=2/3/4/5/7` 都要传目标歌曲的 `songId` + `bizId`，切歌（`operate=4`）用当前播放歌曲的 `songId` / `songBizId`。
 

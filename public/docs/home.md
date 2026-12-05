@@ -4409,7 +4409,7 @@ SSE 的 `connected` 事件会附带本次选中的 `linkHost`，方便在 demo /
 **必选参数 :** `roomId` : 一起听房间 ID
 
 **可选参数 :**
-- `sort` : 默认 `1`
+- `sort` : `1` = 按赞数降序（默认），`2` = 按 `playEnd` 时间倒序（实测可用）
 - `size` : 默认 `20`
 - `cursor` : 上一页返回的 `page.cursor`
 - 也可以直接传 `page` : JSON 字符串，如 `{"size":20,"cursor":"0_1795145783000"}`
@@ -4433,9 +4433,9 @@ SSE 的 `connected` 事件会附带本次选中的 `linkHost`，方便在 demo /
 
 #### 16.1 已播列表的增量同步约定
 
-该接口默认按 `zanCnt` 排序，而不是按播放时间排序，所以不能把第一页/顶部歌曲当增量边界。客户端建议：
+该接口 `sort=1`（默认）按 `zanCnt` 排序，`sort=2` 才会按 `playEnd` 时间倒序；客户端应使用 `sort=2`。
 
-- 用每条记录的 `playEnd` 作为播放时间序，列表按 `playEnd` 倒序展示；
+- 用 `sort=2` 请求，列表按 `playEnd` 倒序展示；
 - 首次列表为空时按 `page.cursor` 拉全量，再按 `playEnd` 排序；
 - `version` 变化时，本机上一首切歌记录直接带 `playEnd` 插到顶部；
 - 再拉最新一页更新已知歌曲的 `zanCnt`/`playEnd`，不要假设新歌一定在第一页；

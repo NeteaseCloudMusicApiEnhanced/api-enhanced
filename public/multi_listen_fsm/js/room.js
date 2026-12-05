@@ -189,7 +189,7 @@
         '/listentogether/multi/match/played/song/list',
         {
           roomId: roomId,
-          sort: 1,
+          sort: 2,
           size: 50,
         },
       )
