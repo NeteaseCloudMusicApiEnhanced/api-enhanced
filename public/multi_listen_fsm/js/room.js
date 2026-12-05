@@ -216,6 +216,9 @@
           playEnd: Number(row.playEnd) || 0,
         }
       })
+      ctx.played.sort(function (a, b) {
+        return (Number(b.playEnd) || 0) - (Number(a.playEnd) || 0)
+      })
       ctx.playedAt = Date.now()
     } catch (error) {
       log('warn', '拉取已播队列失败: ' + (error && error.message))
@@ -250,6 +253,9 @@
       nickname: '',
       status: 0,
       playEnd: Date.now(),
+    })
+    ctx.played.sort(function (a, b) {
+      return (Number(b.playEnd) || 0) - (Number(a.playEnd) || 0)
     })
     ctx.played.forEach(function (row, index) {
       row.index = index + 1
