@@ -57,9 +57,10 @@
         scheduleQueueRefresh(ctx)
       }
       if (!ctx.nimConnected) {
-        const now = Date.now()
-        if (now - Number(ctx.membersAt || 0) > 30000) refreshMembers(ctx)
-        if (now - Number(ctx.chatAt || 0) > 10000) refreshChat(ctx)
+        // NIM 不可用时，心跳就是 HTTP 兜底：每次都触发成员 / 聊天更新。
+        // 请求在途时由 in-flight / 队列去重，不额外节流。
+        updateUserList(ctx)
+        refreshChat(ctx)
       }
     } catch (error) {
       ctx.heartbeatErrors += 1

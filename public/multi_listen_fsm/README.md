@@ -48,7 +48,7 @@ https://st.music.163.com/listen-together/multishare/?roomId=<roomId>&inviterUid=
 - `idle` 的 `CREATE_ROOM` / `START_MATCH` 有守卫：`songId` 必须能转成正数，否则事件被拦下，状态不变；
 - `START_MATCH` 会先查一次 `status/get`，确认不在房间后再打开 SSE、挂 35 秒超时；`matching` 的 `exit` 会关闭 SSE 和超时；
 - 心跳（4s）和状态（30s）轮询只在 `inRoom` 里跑，退出 / 房间关闭时由 `exit` 清掉；聊天 / 成员由 NIM 或 HTTP 兜底更新，已播用「刷新」按钮手动拉；
-- 「NIM 实时」开关控制 NIM Chatroom：开启后走 `30000` / `30005` / `30008` / 聊天消息；关闭、未连接或连接失败时，心跳会节流补拉成员（30s）和聊天（10s）；
+- 「NIM 实时」开关控制 NIM Chatroom：开启后走 `30000` / `30005` / `30008` / 聊天消息；关闭、未连接或连接失败时，每次心跳都会补拉成员（`/room/user/list`）和聊天；
 - 登录后会自动调一次 `status/get` 检测当前账号是否已在房间里；创建 / 匹配前也会再检测一次。命中 `existRoomId` / `MULTI_ACK_ALREADY_IN_ROOM` 时进入 `occupied`，不会重复创建，也不会误报“缺少房间快照”；
 - 状态面板里的按钮就是当前状态所有可用事件，可以直接点出来观察 FSM 的转移；
 - `window.LTFSM.store`、`window.LTFSM.machine`、`window.LTFSM.states` 都挂在全局，方便在控制台手动 `send`。
@@ -162,7 +162,7 @@ flowchart LR
   NIM_UNAVA --> UpdateChat
 ```
 
-> 上图是完整客户端的 NIM 事件流。demo 通过房间顶部的「NIM 实时」开关启用：开启后动态 `script` 引入 `NIM_Web_Chatroom.js`，用 `/chatroom/token` 的 `accId` / `token` 进入 `chatRoomId`；关闭、未连接或连接失败时走 HTTP 兜底（4s 心跳、30s 状态、成员 30s / 聊天 10s 节流）。
+> 上图是完整客户端的 NIM 事件流。demo 通过房间顶部的「NIM 实时」开关启用：开启后动态 `script` 引入 `NIM_Web_Chatroom.js`，用 `/chatroom/token` 的 `accId` / `token` 进入 `chatRoomId`；关闭、未连接或连接失败时走 HTTP 兜底：每次 4s 心跳都会触发成员 / 聊天更新。
 >
 > `30000` 直接复用心跳的 `applyPlayInfo` + `version` 队列逻辑，不会额外发一次 HTTP 心跳；成员目录由 `30005` 触发 `/room/user/list` 刷新，待播 / 已播行里的点歌人昵称由队列接口带回。
 
@@ -177,7 +177,7 @@ flowchart LR
 | `NIM_30005` | 只取 `onlineNums`，然后 `UpdateUserList` 发 `/room/user/list`；部分名单不写进成员列表，请求在途会排队补一次 |
 | `NIM_30008` | `refreshChat()` + `refreshStatus()` + 队列防抖同步 |
 | `NIM_chat`（无 type / type=0） | `refreshChat()` |
-| `NIM_UNAVA` 兜底 | `heartbeat()` 里 `!nimConnected` 时，成员 30s / 聊天 10s 节流补拉 |
+| `NIM_UNAVA` 兜底 | `heartbeat()` 里 `!nimConnected` 时，每次心跳都发 `UpdateUserList` + `UpdateChat`；请求在途时排队 |
 | `UpdateSongList` | `refreshQueue()` + `refreshPlayed()`，同时应用 `roomTagList` |
 | `UpdateUserList` | `updateUserList()` → `/room/user/list`，成员列表的唯一正式来源 |
 | `UpdateUserInfo` | 目前由 `/room/user/list` 的响应写回成员昵称 / 统计；队列行的点歌人昵称由队列接口带回 |
@@ -232,7 +232,7 @@ flowchart LR
 
 > 队列与点歌人：`/wait/song/list` 返回的 `roomTagList` 会显示在房间标题下；`songLists[].rcmdUid` / `nickname` 会显示为点歌人（系统推荐是 `rcmdUid=0`）。`song/operate` 的参数规则：`operate=1`（推歌）只传 `songId`，不传 `bizId`；`operate=2/3/4/5/7` 都要传目标歌曲的 `songId` + `bizId`，切歌（`operate=4`）用当前播放歌曲的 `songId` / `songBizId`。
 
-> 轮询保持简单：心跳 4s、状态 30s，只在 `inRoom` 内跑；聊天、成员、已播不设定时器，用房间里的「刷新」按钮手动拉。
+> 轮询保持简单：心跳 4s、状态 30s，只在 `inRoom` 内跑；NIM 关闭时聊天、成员跟着心跳更新，已播用房间里的「刷新」按钮手动拉。
 >
 > 队列由事件驱动：`version` 变化时同步待播 + 已播；服务端 `playedTime` 到达 `songDuration` 时，本地一次性 timer 立即触发**心跳 + 同步待播/已播 + 状态刷新**，不等下一次心跳。相关记录写进「状态 / 事件」日志。
 
@@ -258,7 +258,7 @@ public/multi_listen_fsm/
 
 ## 已知限制
 
-- **只做联调**：音频只做基础播放和进度对齐，没有播放 / 暂停同步、歌词、图片 / 表情、关注 / 邀请等完整能力；NIM Chatroom 是可选通道，默认关闭，关闭时聊天 / 成员靠 HTTP 节流兜底。
+- **只做联调**：音频只做基础播放和进度对齐，没有播放 / 暂停同步、歌词、图片 / 表情、关注 / 邀请等完整能力；NIM Chatroom 是可选通道，默认关闭，关闭时聊天 / 成员跟着每次心跳走 HTTP 兜底。
 - **音频 URL**：`/song/url/v1` 失败会回退 `/song/url`；无版权 / 非 VIP / URL 过期时仍可能拿不到可播放地址，页面会在播放器下方提示。
 - **SSE 必须带浏览器 Cookie**：`qrlogin.html` 只把 cookie 写进 `localStorage`，本页会同步到 `document.cookie`。如果 SSE 一直 `error`，先确认浏览器请求头里有 `MUSIC_U`。
 - **SSE 原始通知可展开**：日志面板的「SSE 通知」是 `<details>`，点开能看到服务端下发的完整 JSON；`connected` 事件里的 `linkHost` 会同时显示在匹配框里，方便确认服务端选了哪台 link 网关。
@@ -277,7 +277,7 @@ public/multi_listen_fsm/
 - [ ] 房间标题下能看到 `roomTagList` 标签；待播队列每首歌显示点歌人（系统推荐 / 用户昵称）。
 - [ ] 已播队列显示历史歌曲、点歌人和播放结束时间；点「刷新」或通过 `version` / 歌曲结束事件同步。
 - [ ] 切歌、点赞、顶歌、删除的 `song/operate` body 都有 `songId` + `bizId`；推歌只有 `songId`。
-- [ ] 心跳 / 状态按 4s / 30s 自动跑；NIM 关闭时成员 / 聊天按 30s / 10s 节流补拉，已播用「刷新」按钮手动拉。
+- [ ] 心跳 / 状态按 4s / 30s 自动跑；NIM 关闭时成员 / 聊天跟着每次 4s 心跳补拉，已播用「刷新」按钮手动拉。
 - [ ] 打开「NIM 实时」后能看到 `/chatroom/token`、Chatroom SDK 连接和 `30000` / `30005` / `30008` / 聊天消息；关闭开关后 Chatroom 断开并回到 HTTP 兜底。
 - [ ] `version` 变化或歌曲结束后待播 / 已播自动同步；歌曲结束还会触发心跳与状态刷新（可在日志里看到）。
 - [ ] 进入房间后音频能加载 / 播放，页面显示「本机 / 服务端 / 误差」；点「对齐」能把本机拉回服务端进度；
