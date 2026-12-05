@@ -4431,6 +4431,16 @@ SSE 的 `connected` 事件会附带本次选中的 `linkHost`，方便在 demo /
 }
 ```
 
+#### 16.1 已播列表的增量同步约定
+
+客户端不应在每次切歌后重新拉完整历史：
+
+- 记住当前已播列表最顶部的 `songInfo.bizId`（同一首歌可以播放多次，不能用 `songId` 当唯一边界）；
+- `version` 变化后，从最新页开始向旧页翻，直到遇到旧的顶部 `bizId` 或 `page.more=false`；
+- 如果一页还没遇到旧顶部，继续请求下一页；切歌频繁导致一次没追上时，下一轮 `version` 再补；
+- 只有首次已播列表为空时，才按 `page.cursor` 一直拉到没有更多。
+
+
 #### 17. 多人一起听 - 已播放歌曲详情
 
 说明 : 用 `songBizId` 查单首歌在房间里的播放状态、点赞/顶歌状态和推荐人。
@@ -4592,6 +4602,53 @@ SSE 的 `connected` 事件会附带本次选中的 `linkHost`，方便在 demo /
 **返回 :** `code=200` 表示删除成功；失败看 `message`。
 
 > 一次可以删除多个表情；只移除当前账号自定义表情里的收藏，不会删除表情分组本身。
+
+#### 25. 社交 - 评论表情
+
+说明 : 获取评论 / 聊天里可用的官方表情（例如 `[心动]`），支持按更新时间增量同步。
+
+**接口地址 :** `/comment/expression/list`
+
+**可选参数 :**
+
+- `updateTime` : 上一次响应里的 `data.updateTime`，首次传 `0` 或省略。
+
+**返回关键字段 :**
+
+```js
+{
+  data: {
+    expressions: [{
+      emojiName, emojiId, emojiImgUrl,
+      picId, width, height, format
+    }],
+    updateTime: 123
+  }
+}
+```
+
+> `picId` 是 17–18 位整数，接口按字符串保留；拼官方 CDN 地址时用 `?param=100y-1` 只限制尺寸，不要强制正方形。
+
+#### 26. 社交 - VIP / 官方表情
+
+说明 : 获取官方 VIP 表情和评论表情入口数据。
+
+**接口地址 :** `/social/emoji/bff/home/all`
+
+**返回关键字段 :**
+
+```js
+{
+  data: {
+    emojis: [{
+      emojiName, emojiId, emojiImgUrl,
+      picId, width, height, format
+    }]
+  }
+}
+```
+
+> 和 `/comment/expression/list` 一样，`picId` 必须按字符串使用，避免大整数被 JavaScript 舍入。
 
 ### 分享链接解析
 
