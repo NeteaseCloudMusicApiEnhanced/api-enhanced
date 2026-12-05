@@ -17,14 +17,29 @@
    * API 操作（房间内）
    * ============================================================ */
 
+  function heartbeatSampleAt(data, clientSentAt, clientReceivedAt, rtt) {
+    const sent = Number(data && data.heartbeatRequestSentAt) || 0
+    const received = Number(data && data.heartbeatResponseReceivedAt) || 0
+    if (!sent || !received || received < sent) {
+      return Date.now() - (Number(rtt) || 0) / 2
+    }
+    const serverMs = received - sent
+    const roundTrip =
+      Number(rtt) || Math.max(0, clientReceivedAt - clientSentAt)
+    const networkMs = Math.max(0, (roundTrip - serverMs) / 2)
+    return clientReceivedAt - networkMs - serverMs / 2
+  }
+
   async function heartbeat(ctx) {
     if (!ctx.roomId || ctx._hbInFlight) return
     const roomId = String(ctx.roomId)
     ctx._hbInFlight = true
+    const clientSentAt = Date.now()
     try {
       const result = await api.call('/listentogether/multi/match/heartbeat', {
         roomId: roomId,
       })
+      const clientReceivedAt = Date.now()
       if (String(ctx.roomId) !== roomId) return
       if (!result.ok) {
         ctx.heartbeatErrors += 1
@@ -44,7 +59,13 @@
       }
 
       const previousVersion = ctx.version
-      if (data.roomPlaySongInfo) applyPlayInfo(data.roomPlaySongInfo, result.ms)
+      if (data.roomPlaySongInfo) {
+        applyPlayInfo(
+          data.roomPlaySongInfo,
+          result.ms,
+          heartbeatSampleAt(data, clientSentAt, clientReceivedAt, result.ms),
+        )
+      }
       if (data.roomInfoDTO && data.roomInfoDTO.roomClosed) {
         ctx.send('ROOM_CLOSED')
         return

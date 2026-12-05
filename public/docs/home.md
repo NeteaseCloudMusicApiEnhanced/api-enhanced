@@ -4046,6 +4046,7 @@ SSE 的 `connected` 事件会附带本次选中的 `linkHost`，方便在 demo /
 - `data.nextAddSongDuration`（秒）：**服务端算好的剩余冷却**，每次心跳都能拿到最新值。客户端直接覆盖本地字段即可，**不要**起本地计时器。
 - `data.roomPlaySongInfo`：结构同 `status/get`。
 - `data.roomInfoDTO`：含 `roomClosed` 字段，为 `true` 表示房间已关闭。
+- `data.heartbeatRequestSentAt` / `data.heartbeatResponseReceivedAt`：本次心跳由 API 服务端发出上游请求、收到上游响应的毫秒时间戳；客户端可用两者估算 `playedTime` 样本时刻，减少网络与上游处理误差。
 
 
 #### 7. 多人一起听 - 退出房间

@@ -276,7 +276,7 @@
    * 快照 / 播放状态
    * ============================================================ */
 
-  function applyPlayInfo(playInfo, latency) {
+  function applyPlayInfo(playInfo, latency, sampledAt) {
     if (!playInfo || !playInfo.playSong) return
 
     const version = Number(playInfo.version || 0)
@@ -295,8 +295,9 @@
     }
     store.serverPlayedTime = Number(playInfo.playedTime || 0)
     store.serverLatency = Number(latency) || 0
-    // 服务端样本在响应到达前约 latency/2 采集。
-    store.serverSampledAt = Date.now() - store.serverLatency / 2
+    // 优先使用心跳服务端时间戳估算样本时间；没有则退回 rtt/2。
+    store.serverSampledAt =
+      Number(sampledAt) || Date.now() - store.serverLatency / 2
     store.playedTime = store.serverPlayedTime
     if (playInfo.songDuration !== undefined) {
       store.songDuration = Number(playInfo.songDuration || 0)
