@@ -2,6 +2,7 @@
 // matching flow. It only listens for custom notifications (service 7/3); it is
 // intentionally independent of the public HTTP API.
 const net = require('net')
+const https = require('https')
 const {
   constants,
   createPublicKey,
@@ -11,8 +12,33 @@ const {
 } = require('crypto')
 const { inflateSync } = require('zlib')
 const { EventEmitter } = require('events')
+const logger = require('./logger')
 
 const APP_KEY = '688ebe2a6a7da3d1125936d9ee8b0966'
+const LINK_PORT = 8080
+// Known music link gateways. They all speak the same mini NIM protocol, but
+// latency differs a lot between networks. Probe TCP only; never log in to more
+// than one host for the same account (that creates duplicate NIM sessions).
+const LINK_HOSTS = [
+  'link-music.netease.im',
+  'link-music-main.netease.im',
+  'link-ipv4.netease.im',
+  'link-gy.ntes53.netease.com',
+  'link-sx08.netease.im',
+]
+// Prefer the two music gateways. The other hosts are reachable in many
+// networks, but they are not guaranteed to carry the same matching notices,
+// so only use them when both music gateways fail.
+const MUSIC_HOSTS = ['link-music.netease.im', 'link-music-main.netease.im']
+const FALLBACK_HOST = 'link-music-main.netease.im'
+const LINK_TTL = 10 * 60 * 1000
+const LBS_CONF_URL = 'https://lbs.netease.im/lbs/conf.jsp'
+const LBS_TTL = 10 * 60 * 1000
+// Only plain TCP ports work with this minimal client. LBS also returns 443
+// TLS / tlslink entries, but those need a different transport and are skipped.
+const LBS_PLAIN_PORTS = [8080, 80, 9092]
+let cachedLink = { host: '', at: 0 }
+let cachedLbs = { hosts: [], at: 0 }
 const PUBLIC_KEY = createPublicKey({
   key: Buffer.from(
     'MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCBxLuL8+xpQSddSnSvPkvNOHdcr5Euqw+kkOSzO/buDMheCfFILRC/v5+nv8BsL7/YZWVpDA8sIBTxfNRqSCu0uLjlbJqT/sMnPT1xxdQrkb1HSnuSyTbZbqaInQ13tBE2SfcAhsQZJJ1hKQSE2QyKOMxQPhP583qcsIhDbdExvwIDAQAB',
@@ -22,6 +48,171 @@ const PUBLIC_KEY = createPublicKey({
   type: 'spki',
 })
 const MAX_FRAME = 1024 * 1024
+
+function parseLinkAddress(address) {
+  const text = String(address || '').trim()
+  const at = text.indexOf('@')
+  const main = at >= 0 ? text.slice(0, at) : text
+  const parts = main.split(':')
+  return {
+    host: parts[0],
+    port: Number(parts[1]) || LINK_PORT,
+    servername: at >= 0 ? text.slice(at + 1) : '',
+  }
+}
+
+function fetchLbsHosts() {
+  if (cachedLbs.hosts.length && Date.now() - cachedLbs.at < LBS_TTL)
+    return Promise.resolve(cachedLbs.hosts)
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (hosts) => {
+      if (settled) return
+      settled = true
+      if (hosts.length) cachedLbs = { hosts, at: Date.now() }
+      resolve(hosts)
+    }
+    let req = null
+    const onError = () => finish([])
+    try {
+      req = https.get(LBS_CONF_URL, (res) => {
+        let body = ''
+        res.on('data', (chunk) => {
+          body += chunk
+        })
+        res.on('end', () => {
+          try {
+            const common = (JSON.parse(body) || {}).common || {}
+            const links = [
+              ...new Set([
+                ...(common.link || []),
+                ...(common['link.default'] || []),
+              ]),
+            ]
+            finish(
+              links
+                .map((item) => String(item))
+                .filter((item) => {
+                  const parsed = parseLinkAddress(item)
+                  return LBS_PLAIN_PORTS.includes(parsed.port)
+                }),
+            )
+          } catch (error) {
+            finish([])
+          }
+        })
+        res.on('error', onError)
+      })
+    } catch (error) {
+      finish([])
+      return
+    }
+    req.setTimeout(2000, () => {
+      try {
+        req.destroy()
+      } catch (error) {}
+      finish([])
+    })
+    req.on('error', onError)
+  })
+}
+
+function probeLinkHost(address, timeoutMs) {
+  return new Promise((resolve) => {
+    const started = Date.now()
+    const target = parseLinkAddress(address)
+    const socket = net.connect({ host: target.host, port: target.port })
+    let settled = false
+    let timer = null
+    const finish = (ok) => {
+      if (settled) return
+      settled = true
+      if (timer) clearTimeout(timer)
+      socket.destroy()
+      resolve(ok ? Date.now() - started : Infinity)
+    }
+    // socket.setTimeout does not always cover DNS + connect on every Node
+    // version; keep a hard deadline so one black-holed host cannot block the
+    // whole SSE bridge.
+    timer = setTimeout(() => finish(false), timeoutMs)
+    socket.setTimeout(timeoutMs, () => finish(false))
+    socket.once('connect', () => finish(true))
+    socket.once('error', () => finish(false))
+  })
+}
+
+/**
+ * Pick the fastest reachable music link gateway.
+ *
+ * Only TCP connectivity is measured here; the mini NIM login happens once on
+ * the selected host. Racing logins would create multiple sessions for the same
+ * account, which can kick each other and duplicate match notifications.
+ */
+async function pickLinkHost(options = {}) {
+  const forced = options.linkHost || process.env.MUSIC_MINI_LINK
+  if (forced) return forced
+  if (
+    !options.noCache &&
+    cachedLink.host &&
+    Date.now() - cachedLink.at < LINK_TTL
+  )
+    return cachedLink.host
+  const customHosts =
+    Array.isArray(options.linkHosts) && options.linkHosts.length
+  const hosts = customHosts ? options.linkHosts.slice() : LINK_HOSTS.slice()
+  if (!customHosts) {
+    const lbsHosts = await fetchLbsHosts()
+    for (const host of lbsHosts) {
+      if (!hosts.includes(host)) hosts.push(host)
+    }
+  }
+  const timeoutMs = Number(options.probeTimeoutMs) || 1500
+  const probe =
+    typeof options.probe === 'function' ? options.probe : probeLinkHost
+  const results = await Promise.all(
+    hosts.map(async (host) => ({
+      host,
+      ms: await probe(host, timeoutMs),
+    })),
+  )
+  const reachable = results
+    .filter((item) => Number.isFinite(item.ms))
+    .sort((a, b) => a.ms - b.ms)[0]
+  const preferred = results
+    .filter(
+      (item) => Number.isFinite(item.ms) && MUSIC_HOSTS.includes(item.host),
+    )
+    .sort((a, b) => a.ms - b.ms)[0]
+  const best = preferred || reachable
+  const detail = results
+    .map(
+      (item) =>
+        item.host + '=' + (Number.isFinite(item.ms) ? item.ms + 'ms' : 'fail'),
+    )
+    .join(', ')
+
+  if (!best) {
+    if (!options.quiet)
+      logger.warn(
+        '[mini-nim] 所有 link host 探测失败，回退 ' + FALLBACK_HOST,
+        detail,
+      )
+    return FALLBACK_HOST
+  }
+
+  if (!options.noCache) cachedLink = { host: best.host, at: Date.now() }
+  if (!options.quiet)
+    logger.info('[mini-nim] 选择 link host: ' + best.host, detail)
+  return best.host
+}
+
+/**
+ * Forget a cached host after a failed login/connection attempt so the next
+ * retry probes again instead of reusing a dead gateway for 10 minutes.
+ */
+function invalidateLinkHost(host) {
+  if (!host || cachedLink.host === host) cachedLink = { host: '', at: 0 }
+}
 
 function varint(value) {
   if (!Number.isSafeInteger(value) || value < 0 || value > MAX_FRAME)
@@ -195,7 +386,7 @@ class MiniNim extends EventEmitter {
     this.timeoutMs = Number(options.timeoutMs) || 20000
   }
 
-  start(credentials) {
+  async start(credentials) {
     if (this.socket || this.ended)
       return Promise.reject(new Error('mini NIM already started'))
     const { accId, token } = credentials || {}
@@ -206,6 +397,9 @@ class MiniNim extends EventEmitter {
       !token
     )
       return Promise.reject(new Error('mini NIM credentials invalid'))
+    const linkHost = await pickLinkHost(this.options)
+    this.linkHost = linkHost
+    const target = parseLinkAddress(linkHost)
 
     const key = randomBytes(16)
     const encrypt = streamCipher(key)
@@ -260,8 +454,8 @@ class MiniNim extends EventEmitter {
     return new Promise((resolve, reject) => {
       this.rejectLogin = reject
       const socket = (this.socket = net.connect({
-        host: 'link-music-main.netease.im',
-        port: 8080,
+        host: target.host,
+        port: target.port,
       }))
       const stop = (message) => {
         // 握手成功后 login 已经置空；socket 断开时不能再次 fill(0)
@@ -398,4 +592,12 @@ class MiniNim extends EventEmitter {
   }
 }
 
-module.exports = { MiniNim, readProperties }
+module.exports = {
+  MiniNim,
+  pickLinkHost,
+  invalidateLinkHost,
+  parseLinkAddress,
+  fetchLbsHosts,
+  readProperties,
+  LINK_HOSTS,
+}

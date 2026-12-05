@@ -355,8 +355,22 @@ async function constructServer(moduleDefs) {
       /^[a-z0-9-]{1,64}$/i.test(req.query.session)
         ? req.query.session
         : ''
+    // Register before awaiting subscribe(): a client may disconnect while the
+    // token request / mini NIM retries are still in flight.
+    req.on('close', cleanup)
     try {
-      unsubscribe = await matchEvents.subscribe(cookie, send, requestedSession)
+      const pending = await matchEvents.subscribe(
+        cookie,
+        send,
+        requestedSession,
+      )
+      if (closed || res.destroyed) {
+        try {
+          pending()
+        } catch (e) {}
+        return
+      }
+      unsubscribe = pending
     } catch (error) {
       send({ type: 'error', message: error.message })
       cleanup()
@@ -368,7 +382,6 @@ async function constructServer(moduleDefs) {
       cleanup()
       res.end()
     }, 150000)
-    req.on('close', cleanup)
   })
 
   /**

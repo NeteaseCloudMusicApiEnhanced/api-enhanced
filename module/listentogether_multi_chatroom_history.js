@@ -1,6 +1,7 @@
 // 一起听 多人-聊天室原始消息
 // 与 match/msg/history 不同，这个接口直接查询云信聊天室消息。
 const createOption = require('../util/option.js')
+const { toBoolean } = require('../util')
 
 module.exports = (query, request) => {
   const roomId = String(query.roomId || '')
@@ -12,7 +13,7 @@ module.exports = (query, request) => {
     roomId,
     timeStamp: Number(query.timeStamp) || Date.now(),
     limit,
-    reverse: query.reverse !== 'false',
+    reverse: query.reverse === undefined ? true : toBoolean(query.reverse),
     queryMsgTypeList: query.queryMsgTypeList || '["text"]',
     uniqueBizId: query.uniqueBizId || '',
     scene: 'listenTogether',

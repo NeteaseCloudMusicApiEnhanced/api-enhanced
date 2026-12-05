@@ -2,7 +2,7 @@
 // The HTTP match endpoint only puts the account into the pool; the official
 // client completes the match after receiving STRANGER_MULTI_MATCH_WAIT_ACK.
 const crypto = require('crypto')
-const { MiniNim } = require('./mini-nim')
+const { MiniNim, invalidateLinkHost } = require('./mini-nim')
 
 const sessions = new Map()
 
@@ -65,7 +65,7 @@ async function tokenFor(cookie) {
   const result = await request(
     '/api/middle/im/token/get',
     { bizTag: 'platform' },
-    { crypto: 'eapi', cookie },
+    { crypto: 'eapi', cookie, timeout: 10000 },
   )
   const data = result && result.body && result.body.data
   if (
@@ -100,7 +100,16 @@ async function connectMini(session, key, cookie) {
       session.client = mini
       mini.on('notice', ({ timestamp, content }) => {
         const event = parseMatch(content)
-        if (event) broadcast(session, { ...event, timestamp })
+        if (!event) return
+        // A reconnecting link (or a stale pending room) can deliver the same
+        // roomId more than once. Only the first ready event is actionable.
+        if (event.type === 'ready') {
+          if (session.rooms.has(event.roomId)) return
+          session.rooms.add(event.roomId)
+          if (session.rooms.size > 16)
+            session.rooms.delete(session.rooms.values().next().value)
+        }
+        broadcast(session, { ...event, timestamp })
       })
       mini.on('closed', (reason) => {
         if (starting || session.closed) return
@@ -111,11 +120,13 @@ async function connectMini(session, key, cookie) {
       await mini.start({ accId: data.accId, token: data.token })
       starting = false
       if (mini.ended) throw new Error('mini NIM 连接已断开')
+      session.linkHost = mini.linkHost || ''
       return mini
     } catch (error) {
       starting = false
       lastError = error instanceof Error ? error : new Error(String(error))
       if (mini) {
+        if (mini.linkHost) invalidateLinkHost(mini.linkHost)
         mini.removeAllListeners('closed')
         try {
           mini.close('mini NIM 重试')
@@ -157,6 +168,9 @@ async function subscribe(cookie, send, sessionId = '') {
     for (const [existingKey, existing] of sessions) {
       if (existingKey === key) continue
       if (!existingKey.startsWith(`${baseKey}:`)) continue
+      try {
+        broadcast(existing, { type: 'closed', reason: '新的匹配会话' })
+      } catch (e) {}
       existing.closed = true
       try {
         if (existing.client) existing.client.close('新的匹配会话')
@@ -167,7 +181,14 @@ async function subscribe(cookie, send, sessionId = '') {
 
   let session = sessions.get(key)
   if (!session || session.closed) {
-    session = { subs: new Set(), client: null, ready: null, closed: false }
+    session = {
+      subs: new Set(),
+      client: null,
+      ready: null,
+      closed: false,
+      rooms: new Set(),
+      linkHost: '',
+    }
     sessions.set(key, session)
   }
   session.subs.add(send)
@@ -176,7 +197,7 @@ async function subscribe(cookie, send, sessionId = '') {
     if (session.closed) throw new Error('匹配通知连接已关闭')
     // A late subscriber (for example after a page refresh) reused this
     // session, so tell it explicitly that the mini NIM connection is ready.
-    send({ type: 'connected' })
+    send({ type: 'connected', linkHost: session.linkHost || '' })
   } catch (error) {
     session.subs.delete(send)
     throw error

@@ -3882,6 +3882,8 @@ data.nextAddSongDuration: 0   // 单位秒；创建成功时为 0（可加歌）
 
 拿到 `roomId` / `chatRoomId` / `roomBizType` 后即可进入房间，开始 `heartbeat` + `status/get` 轮询。**判断房间类型用 `roomBizType`，不要用 `nextAddSongDuration`。**
 
+> **当前账号已在房间时**，接口仍返回 `code: 200`，但 `data.success = false`、`data.failedType = "MULTI_ACK_ALREADY_IN_ROOM"`，并带 `data.existRoomId`、`data.existRoomType`、`data.multiRoomBizType`；此时 `multiLtRoomSnapshot` 为 `null`。客户端应先调 `status/get` 恢复，或调 `match/exit` 退出旧房，不要把这个响应当成“缺少房间快照”。
+
 #### 2. 多人一起听 - 进入匹配池（公房）
 
 说明 : 登录后调用此接口，进入公房匹配池。**只调用本接口无法完成匹配**：官方客户端会通过 mini NIM 推送 `STRANGER_MULTI_MATCH_WAIT_ACK`，必须同时订阅 SSE `/listentogether/multi/match/events`，收到 `roomId` 后立即调用 `/multi/match/ack`。建议在进入匹配池 35 秒后自动取消并提示超时。
@@ -3912,10 +3914,56 @@ data.nextAddSongDuration: 0   // 单位秒；创建成功时为 0（可加歌）
 **处理 :**
 
 1. `EventSource('/listentogether/multi/match/events')`；
-2. `onopen` 后调用 `/listentogether/multi/match`；
+2. 收到 `{ "type": "connected" }` 后再调用 `/listentogether/multi/match`（不要用 `onopen`：服务端 `flushHeaders` 早于 mini NIM 登录完成，`onopen` 时进池可能错过 `WAIT_ACK`）；
 3. 收到 `ready` 后立即 `POST /listentogether/multi/match/ack`，参数 `roomId`、`inviterUid=0`、`agree=true`；
 4. 收到 `failed` / `timeout` 停止并提示；
 5. 取消匹配时关闭 SSE。
+
+
+#### 2.1.1 link 域名选择、去重与旧房
+
+mini NIM 登录的是 `link*.netease.im:8080`（裸 TCP），不是 `weblink*`（WebSocket）。同一账号同一时间只应登录一个 link：多个会话会互相踢（实测并发登录时先连上的会话会立即断开），并可能重复下发同一条匹配通知。
+
+不同 link 入口延迟差异很大。以下为单出口实测（仅供选择顺序参考，实际请以现场探测为准）：
+
+| host | 登录 | 匹配通知 | TCP 握手耗时 |
+| --- | --- | --- | --- |
+| `link-music.netease.im` | ✅ | ✅ | ~86–111ms |
+| `link-music-main.netease.im` | ✅ | ✅ | ~879ms |
+| `link-ipv4.netease.im` | ✅ | ✅ | ~104–737ms |
+| `link-gy.ntes53.netease.com` | ✅ | ✅ | ~104–600ms |
+| `link-sx08.netease.im` | ✅ | ✅ | ~1000ms |
+| `link-bgp64.netease.im` | ❌ | — | 8080 超时 |
+| `link-bgp14.netease.im` | ❌ | — | 8080 超时 |
+
+`link-music-main` 和 `link-music` 都指向贵阳链路，但入口不同；上表说明“能登录”不等于“延迟一样”，也不代表匹配会更新鲜——是否分到新房取决于匹配队列，不是 host。
+
+推荐策略：
+
+1. 启动时对候选 host 做 **TCP connect 探测**（只建立连接，不登录、不发协议包）；优先在 `link-music` / `link-music-main` 两台 music 网关里取最快，两台都失败才用 `link-ipv4` / `link-gy`；
+2. 结果缓存 10 分钟，后续匹配复用；如果选中的 host 登录/连接失败，会立即清空缓存，下次重试重新探测；
+3. 全部失败时回退 `link-music-main.netease.im`；
+4. 可用环境变量 `MUSIC_MINI_LINK=link-music.netease.im` 强制指定；
+5. **只登录选中的 host**，不要为了“测速”并发登录多个 link。
+
+SSE 的 `connected` 事件会附带本次选中的 `linkHost`，方便在 demo / 日志里确认实际连到了哪台网关。
+
+#### LBS 动态 link 入口
+
+官方 NIM 的 LBS 配置 `https://lbs.netease.im/lbs/conf.jsp` 会返回 `common.link`、`common.tlslink` 和 `common['link.default']`。其中 `*.yunxinfw.com` 是网易云信官方 link 域名，**不是 `netease.im` 不代表不能用**。
+
+实测（2026-12）：
+
+- `common.link` 里的 `:8080` / `:80` / `:9092` 明文入口可以和现有 mini NIM 客户端完成握手；用假 token 登录会返回 302，与 `link-music-main.netease.im` 的行为一致，因此这些入口理论上可以承载匹配通知；
+- `:443` / `tlslink` 需要 TLS，且当前 raw TCP 客户端直连会在登录前断开，未采用；
+- `link.default` 是 `link.netease.im:8080`。
+
+客户端会把 LBS 的明文入口作为**兜底候选**：静态 music 网关都不可达时才使用，不写死 443/TLS 入口。
+
+去重与旧房：
+
+- 同一个 `roomId` 可能重复到达（重连、旧 pending 房、多入口测试）。服务端 SSE 已按会话对 `roomId` 去重；客户端 ack 也应幂等，重复 `ready` 直接忽略。
+- `serverExt.data.roomCreateTime` 明显早于本次 `startMatchTimeMills` 的 `ready` 应忽略：实测会下发几天前的 pending 房，直接 ack 会进入一个已经没人/已结束的房间。
 
 > 如果只轮询 `/multi/match/status/get`，服务端不会把匹配候选暴露出来，匹配会超时。
 
@@ -4459,15 +4507,16 @@ data.nextAddSongDuration: 0   // 单位秒；创建成功时为 0（可加歌）
 
 #### 20. 多人一起听 - 房间听歌记录（分享页 / 年度报告）
 
-说明 : 读取一个多人一起听房间的听歌报告，包括房间总人数、总听歌时长、热门推荐歌曲和一起听过的人。官方分享页 `mp.music.163.com/.../result.html?roomId=...&userSubjectId=...` 就是调用这个接口渲染报告。
+说明 : 读取一个多人一起听房间的听歌报告，包括房间总人数、总听歌时长、热门推荐歌曲和一起听过的人。官方分享页 `mp.music.163.com/.../result.html?roomId=...&userSubjectId=...`(heartbeat响应里面找) 就是调用这个接口渲染报告。
 
 **接口地址 :** `/listentogether/multi/record`
 
 **请求方式 :** `POST`
 
-**必选参数 :** `roomId` : 一起听房间 ID（分享链接里的 `roomId`）
+**必选参数 :**
 
-**可选参数 :** `userSubjectId` : 分享链接里的 `userSubjectId`，用于报告页展示当前查看者的数据；不传也能返回房间整体报告。
+- `roomId` : 一起听房间 ID（分享链接里的 `roomId`）
+- `userSubjectId` : 首次调用必须。可从 heartbeat 响应的 `roomInfoDTO.roomEndOrpheus` URL 查询参数里取，或取 `roomPlaySongInfo.playSong.songRelationId`（通常同值）；用于报告页展示当前查看者的数据。
 
 **返回关键字段 :**
 
