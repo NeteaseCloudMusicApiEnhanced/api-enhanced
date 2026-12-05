@@ -744,9 +744,9 @@
     const abs = Math.abs(drift)
     // 用滞回避免在阈值附近 1x / 倍速来回跳：>0.5s 才开始，
     // 已经在校正时直到 <0.15s 才停。
-    const FOLLOW_START_MS = 500
-    const FOLLOW_STOP_MS = 150
-    if (abs > 2000) {
+    const FOLLOW_START_MS = 300
+    const FOLLOW_STOP_MS = 120
+    if (abs > 1000) {
       // 偏差太大，直接 seek；同一个 song 的重复硬 seek 加冷却，避免
       // currentTime/timeupdate 之间互相触发。
       const songKey = String((ctx.playSong && ctx.playSong.songId) || '')
@@ -791,7 +791,7 @@
     }
 
     if (ctx._followActive) {
-      const rate = Math.max(0.95, Math.min(2, 1 - drift / 12000))
+      const rate = Math.max(0.5, Math.min(2, 1 - drift / 1500))
       audio.playbackRate = rate
       ctx.audioRate = rate
       const now = Date.now()
