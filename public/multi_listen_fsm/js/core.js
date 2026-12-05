@@ -840,7 +840,23 @@
     ctx._lastSongEndSongId = songId
     clearSongEnd(ctx)
     log('info', '歌曲结束 → 心跳 + 同步待播/已播')
-    app.heartbeat(ctx)
+    const retryHeartbeat = (attempt) => {
+      app.heartbeat(ctx).then(function () {
+        if (
+          ctx.phase !== 'inRoom' ||
+          String((ctx.playSong && ctx.playSong.songId) || '') !== songId
+        ) {
+          return
+        }
+        if (attempt < 2) {
+          setTimeout(
+            () => retryHeartbeat(attempt + 1),
+            attempt === 0 ? 700 : 1100,
+          )
+        }
+      })
+    }
+    retryHeartbeat(0)
     app.refreshQueues(ctx)
     app.refreshStatus(ctx)
   }
