@@ -308,6 +308,8 @@
     const nextSongId = String(store.playSong.songId || '')
     if (nextSongId !== previousSongId) {
       store._lastSongEndSongId = ''
+      store._hardSeekSongId = ''
+      store._hardSeekAt = 0
       if (previousSongId) {
         log('info', '切歌 ' + previousSongId + ' → ' + nextSongId)
         app.prependPlayed?.(store, previousSong)
@@ -732,7 +734,7 @@
     const drift = localMs - serverMs
     ctx.audioDrift = drift
 
-    if (!ctx.audioFollow || audio.paused || audio.readyState < 2) {
+    if (!ctx.audioFollow || audio.paused || audio.readyState < 3 || audio.seeking) {
       if (audio.playbackRate !== 1) audio.playbackRate = 1
       ctx.audioRate = 1
       ctx._followActive = false
@@ -744,9 +746,22 @@
     // 已经在校正时直到 <0.15s 才停。
     const FOLLOW_START_MS = 500
     const FOLLOW_STOP_MS = 150
-    const FOLLOW_MAX_RATE = 0.05
     if (abs > 2000) {
-      // 偏差太大，直接 seek；小偏差靠 playbackRate 慢慢追。
+      // 偏差太大，直接 seek；同一个 song 的重复硬 seek 加冷却，避免
+      // currentTime/timeupdate 之间互相触发。
+      const songKey = String((ctx.playSong && ctx.playSong.songId) || '')
+      const now = Date.now()
+      if (
+        ctx._hardSeekSongId === songKey &&
+        now - (ctx._hardSeekAt || 0) < 1200
+      ) {
+        ctx._followActive = false
+        if (audio.playbackRate !== 1) audio.playbackRate = 1
+        ctx.audioRate = 1
+        return
+      }
+      ctx._hardSeekSongId = songKey
+      ctx._hardSeekAt = now
       try {
         audio.currentTime = serverMs / 1000
       } catch (error) {}
@@ -776,10 +791,7 @@
     }
 
     if (ctx._followActive) {
-      const rate = Math.max(
-        1 - FOLLOW_MAX_RATE,
-        Math.min(1 + FOLLOW_MAX_RATE, 1 - drift / 12000),
-      )
+      const rate = Math.max(0.95, Math.min(2, 1 - drift / 12000))
       audio.playbackRate = rate
       ctx.audioRate = rate
       const now = Date.now()
