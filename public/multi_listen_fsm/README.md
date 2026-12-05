@@ -219,6 +219,8 @@ flowchart LR
 > 防缓存：`call()` 会在 URL 上追加 `timestamp=<毫秒>&_=<递增序号>`，并带 `Cache-Control: no-cache` / `Pragma: no-cache`；SSE 除了 `timestamp` 还会带每次匹配尝试生成的 `session`，服务端会据此踢掉同一账号的旧 mini NIM 会话，避免上一轮 pending 房的 `ready` 重放进新匹配。
 
 > 匹配顺序：`START_MATCH` 只打开 SSE 并挂 `_matchPending`，**不会**立刻发 HTTP；只有收到服务端 `{ type: 'connected' }` 后才调用 `/multi/match`。`beginMatch()` 里还有 `sse !== 'connected'` 的硬守卫，避免 EventSource `onopen` 早于 mini NIM 登录完成时提前进池。
+>
+> mini NIM / SSE 断开时，`closed` 或 `onerror` 会把 `_matchPending` 重新置为 true；EventSource 重连并再次收到 `connected` 后会重发 `/multi/match`，避免只重连 NIM 却没重新进匹配池。
 
 > 播放同步：当前歌曲用 `/song/url/v1`（失败回退 `/song/url`）加载到原生 `<audio>`。服务端 `playedTime` 只是采样值，页面按 `latency/2` 把它外推成“当前服务端进度”，每 500ms 计算 `本机进度 - 服务端进度`：
 >
@@ -291,6 +293,7 @@ public/multi_listen_fsm/
 - [ ] 发一条聊天，历史里能看到（可能有 0.4s / 1.5s 的补拉延迟）；
 - [ ] 「退出房间」后回到 `idle`，轮询停止；
 - [ ] 两个账号点「进入匹配池」，SSE `connected` 后收到 `ready` 自动 ack 进房；
+- [ ] 匹配中模拟 mini NIM / SSE 断连，重连并收到 `connected` 后会重新 POST `/multi/match`。
 - [ ] 匹配中点「取消匹配」或等 35 秒，回到 `idle` 且 SSE 关闭。
 - [ ] 日志面板里的 SSE 通知可以点开看原始 JSON，`connected` 的 `linkHost` 有值。
 - [ ] 开启 NIM 后日志面板能看到「NIM 通知」，`30000` / `30005` / `30008` / 聊天消息的原始 JSON 可展开。

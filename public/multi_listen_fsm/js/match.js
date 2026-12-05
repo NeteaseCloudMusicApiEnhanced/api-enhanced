@@ -59,6 +59,9 @@
         handleMatchEvent(ctx, event)
       },
       onError() {
+        if (ctx.phase === 'matching' && ctx._matchSent) {
+          ctx._matchPending = true
+        }
         if (ctx.sse === 'connected') {
           ctx.sse = 'reconnecting'
           log('warn', 'SSE 断开，EventSource 会自动重连')
@@ -116,7 +119,21 @@
           (ctx.linkHost ? '（' + ctx.linkHost + '）' : '') +
           '，正在进入匹配池...',
       )
-      if (ctx._matchPending) beginMatch(ctx)
+      if (
+        ctx._matchPending ||
+        (ctx.phase === 'matching' && ctx._matchSent)
+      ) {
+        ctx._matchPending = true
+        beginMatch(ctx)
+      }
+      return
+    }
+    if (event.type === 'closed') {
+      if (ctx.phase === 'matching' && ctx._matchSent) {
+        ctx._matchPending = true
+        ctx.sse = 'reconnecting'
+        setMessage('匹配通知断开，重连后重新进入匹配池...', 'warn')
+      }
       return
     }
     if (event.type === 'ready') {
@@ -178,6 +195,7 @@
           data.failedType || data.failedMessage || '进入匹配池失败',
         )
       }
+      ctx._matchSent = true
       if (ctx.phase === 'matching') {
         setMessage('已进入匹配池，等待 WAIT_ACK（最长 35s）')
       }
@@ -187,6 +205,13 @@
       }
     } finally {
       ctx._matchInFlight = false
+      if (
+        ctx._matchPending &&
+        ctx.phase === 'matching' &&
+        ctx.sse === 'connected'
+      ) {
+        beginMatch(ctx)
+      }
     }
   }
 
@@ -547,6 +572,7 @@
     ctx.matchStartedAt = Date.now()
     ctx._readyRoomId = ''
     ctx._matchPending = true
+    ctx._matchSent = false
     setMessage('检测当前账号是否已在房间中...')
     const existing = await detectExistingRoom(ctx)
     if (ctx.phase !== 'matching') return
@@ -561,6 +587,7 @@
 
   async function cancelMatch(ctx) {
     ctx._matchPending = false
+    ctx._matchSent = false
     try {
       await api.call('/listentogether/multi/match/cancel')
     } catch (error) {

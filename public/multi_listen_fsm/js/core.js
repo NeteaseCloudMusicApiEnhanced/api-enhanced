@@ -128,6 +128,7 @@
     _chatInFlight: false,
     _membersInFlight: false,
     _membersQueued: false,
+    _matchSent: false,
     _playedInFlight: false,
     _songEndTimer: 0,
     _lastSongEndSongId: '',
@@ -450,6 +451,7 @@
     store._chatInFlight = false
     store._membersInFlight = false
     store._membersQueued = false
+    store._matchSent = false
     store._playedInFlight = false
     store._readyRoomId = ''
     store.matchStartedAt = 0
