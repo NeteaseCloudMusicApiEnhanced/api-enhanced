@@ -127,6 +127,7 @@
     _nimSdkPromise: null,
     _chatInFlight: false,
     _membersInFlight: false,
+    _membersQueued: false,
     _playedInFlight: false,
     _songEndTimer: 0,
     _lastSongEndSongId: '',
@@ -446,6 +447,10 @@
     store.membersAt = 0
     store.chatAt = 0
     store._detailSongId = ''
+    store._chatInFlight = false
+    store._membersInFlight = false
+    store._membersQueued = false
+    store._playedInFlight = false
     store._readyRoomId = ''
     store.matchStartedAt = 0
     store.sse = 'off'

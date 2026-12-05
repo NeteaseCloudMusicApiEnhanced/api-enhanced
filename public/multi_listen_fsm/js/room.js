@@ -204,9 +204,21 @@
     refreshPlayed(ctx)
   }
 
+  function updateUserList(ctx) {
+    if (!ctx.roomId) return Promise.resolve()
+    if (ctx._membersInFlight) {
+      ctx._membersQueued = true
+      return Promise.resolve()
+    }
+    return refreshMembers(ctx)
+  }
+
   async function refreshMembers(ctx) {
     if (!ctx.roomId) return
-    if (ctx._membersInFlight) return
+    if (ctx._membersInFlight) {
+      ctx._membersQueued = true
+      return
+    }
     ctx._membersInFlight = true
     const roomId = String(ctx.roomId)
     try {
@@ -236,6 +248,10 @@
       log('debug', '完整成员列表加载失败: ' + (error && error.message))
     } finally {
       ctx._membersInFlight = false
+      if (ctx._membersQueued) {
+        ctx._membersQueued = false
+        refreshMembers(ctx)
+      }
     }
   }
 
@@ -480,6 +496,7 @@
     refreshQueue,
     refreshPlayed,
     refreshQueues,
+    updateUserList,
     refreshMembers,
     refreshChat,
     sendChat,

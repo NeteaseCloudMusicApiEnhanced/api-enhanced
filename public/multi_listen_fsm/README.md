@@ -174,12 +174,15 @@ flowchart LR
 | `NIM_30000` | `handleNimMessage()` → `applyPlayInfo()` + `version` 变化时同步待播/已播 |
 | `SongEnd` | `scheduleSongEnd()` → `triggerSongEnd()`：心跳 + 队列 + 状态 |
 | `HB` | `heartbeat()`：应用播放信息、比较 `version`、4s 节拍 |
-| `NIM_30005` | `applyNimMembers()` 先占位，再 `/room/user/list` 拉完整成员 |
+| `NIM_30005` | 只取 `onlineNums`，然后 `UpdateUserList` 发 `/room/user/list`；部分名单不写进成员列表，请求在途会排队补一次 |
 | `NIM_30008` | `refreshChat()` + `refreshStatus()` + 队列防抖同步 |
 | `NIM_chat`（无 type / type=0） | `refreshChat()` |
 | `NIM_UNAVA` 兜底 | `heartbeat()` 里 `!nimConnected` 时，成员 30s / 聊天 10s 节流补拉 |
 | `UpdateSongList` | `refreshQueue()` + `refreshPlayed()`，同时应用 `roomTagList` |
-| `UpdateUserList` / `UpdateUserInfo` | 成员列表 / 队列行里的点歌人昵称 |
+| `UpdateUserList` | `updateUserList()` → `/room/user/list`，成员列表的唯一正式来源 |
+| `UpdateUserInfo` | 目前由 `/room/user/list` 的响应写回成员昵称 / 统计；队列行的点歌人昵称由队列接口带回 |
+
+> `Update*` 是发请求，`Apply*` 是直接应用。`UpdateUserInfo` 目前没有单独请求；如果它应该打 `/room/user/info`，需要明确对哪个成员 uid 发。
 
 ## 用到的接口
 

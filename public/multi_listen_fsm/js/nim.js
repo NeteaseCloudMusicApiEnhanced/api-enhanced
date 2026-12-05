@@ -10,6 +10,7 @@
     refreshStatus,
     refreshChat,
     refreshMembers,
+    updateUserList,
     scheduleQueueRefresh,
   } = app
   let nimLogSeq = 0
@@ -152,25 +153,11 @@
   }
 
   function applyNimMembers(ctx, content) {
-    const users = content.onlineUserInfos || content.users
     const total = Number(content.onlineNums) || 0
     if (total) ctx.onlineNums = total
-    if (Array.isArray(users)) {
-      const map = new Map()
-      users.forEach(function (user) {
-        const uid = String(user.uid || user.userId || user.id || '')
-        if (!uid) return
-        map.set(uid, {
-          uid: uid,
-          nickname: user.nickname || '听友',
-          avatar: user.avatar || user.avatarUrl || '',
-          rcmdSongCount: 0,
-          likeCount: 0,
-        })
-      })
-      if (map.size) ctx.members = Array.from(map.values())
-    }
-    refreshMembers(ctx)
+    // 30005 只给部分名单，不能拿来当完整成员列表。
+    // UpdateUserList 始终发 /room/user/list，正在请求时排队补一次。
+    updateUserList(ctx)
   }
 
   function handleNimMessage(ctx, msg) {
