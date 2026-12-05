@@ -19,6 +19,7 @@ const {
   generateRandomChineseIP,
 } = require('./index')
 const { URLSearchParams, URL } = require('url')
+const parseBigIntJson = require('./parseBigIntJson')
 const { APP_CONF } = require('./config.json')
 const { loadNeapiKey } = require('./neapiKey')
 const {
@@ -217,7 +218,13 @@ const generateRequestId = () => {
 
 const createRequest = async (uri, data, options) => {
   let token = ''
+  let body_checktoken = false
   switch (options.checkToken) {
+    case 'v3_body':
+      body_checktoken = true
+      // v3_body 使用 v3 token，并放进 body
+      token = await antiCheatTokenV3()
+      break
     case 'v2':
       // 每次实时获取反作弊 token，不缓存
       token = await antiCheatTokenV2()
@@ -280,7 +287,8 @@ const createRequest = async (uri, data, options) => {
         headers['User-Agent'] = options.ua || chooseUserAgent('weapi')
         data.csrf_token = csrfToken
         if (options.checkToken) {
-          headers['X-antiCheatToken'] = token
+          if (body_checktoken) data.checkToken = token
+          else headers['X-antiCheatToken'] = token
         }
         encryptData = encrypt.weapi(data)
         url = (options.domain || DOMAIN) + '/weapi/' + uri.substr(5)
@@ -321,7 +329,8 @@ const createRequest = async (uri, data, options) => {
         headers['x-buildver'] = xeapiBuildver
         if (cookie.MUSIC_U) headers['x-music-u'] = cookie.MUSIC_U
         if (options.checkToken) {
-          headers['X-antiCheatToken'] = token
+          if (body_checktoken) data.checkToken = token
+          else headers['X-antiCheatToken'] = token
         }
         const xeapiCookie = {
           ...cookie,
@@ -407,7 +416,10 @@ const createRequest = async (uri, data, options) => {
 
         if (cookie.MUSIC_U) header['MUSIC_U'] = cookie.MUSIC_U
         if (cookie.MUSIC_A) header['MUSIC_A'] = cookie.MUSIC_A
-        if (options.checkToken) header['X-antiCheatToken'] = token
+        if (options.checkToken) {
+          if (body_checktoken) data.checkToken = token
+          else header['X-antiCheatToken'] = token
+        }
         if (crypto === 'eapi' && cookie.NMTID) header['NMTID'] = cookie.NMTID
 
         headers['Cookie'] = createHeaderCookie(header)
@@ -448,6 +460,10 @@ const createRequest = async (uri, data, options) => {
         : new URLSearchParams(encryptData).toString(),
       httpAgent: createHttpAgent(),
       httpsAgent: createHttpsAgent(),
+    }
+
+    if (options.preserveBigInt) {
+      settings.transformResponse = [(data) => data]
     }
 
     // 自定义超时
@@ -569,20 +585,29 @@ const createRequest = async (uri, data, options) => {
               xeapiSessionId = res.headers['x-encr-ssid']
               xeapiSessionKey = res.headers['x-encr-sskey']
             }
-            answer.body = encrypt.xeapiResDecrypt(Buffer.from(body))
+            answer.body = encrypt.xeapiResDecrypt(
+              Buffer.from(body),
+              options.preserveBigInt,
+            )
           } else if (use_neapi) {
             answer.body = encrypt.neapiResDecrypt(
               Buffer.from(body).toString(),
               loadNeapiKey(),
+              options.preserveBigInt,
             )
           } else if (use_e_r) {
             answer.body = encrypt.eapiResDecrypt(
               body.toString('hex').toUpperCase(),
               headers['x-aeapi'],
+              options.preserveBigInt,
             )
           } else {
             answer.body =
-              typeof body === 'object' ? body : parse(body.toString())
+              typeof body === 'object'
+                ? body
+                : options.preserveBigInt
+                  ? parseBigIntJson(body.toString())
+                  : parse(body.toString())
           }
 
           if (answer.body.code) {

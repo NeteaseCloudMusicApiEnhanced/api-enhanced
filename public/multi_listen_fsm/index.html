@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>多人一起听 · 状态机 Demo</title>
+    <link rel="stylesheet" href="/multi_listen_fsm/css/style.css" />
+  </head>
+  <body>
+    <div id="app" v-scope="store" v-cloak>
+      <header class="topbar">
+        <div class="brand">
+          <h1>多人一起听 · 状态机 Demo</h1>
+          <p class="sub">petite-vue + 手写 FSM · 只用于接口联调</p>
+        </div>
+        <div class="account">
+          <span class="badge" :class="store.account.login ? 'ok' : 'warn'">
+            {{ store.account.login ? '已登录 ' + store.account.nickname : '未登录' }}
+          </span>
+          <a class="btn small ghost" href="/qrlogin.html" target="_blank" rel="noreferrer">
+            扫码登录
+          </a>
+          <button class="btn small ghost" @click="store.checkLogin()">重新检查登录</button>
+        </div>
+      </header>
+
+      <div class="statusbar" :class="'is-' + store.messageLevel">
+        <span class="status-dot"></span>
+        <span>{{ store.message }}</span>
+      </div>
+
+      <main class="layout">
+        <aside class="col-left">
+          <section class="panel" v-scope="StatePanel()">
+            <div class="panel-head">
+              <h2>状态机</h2>
+              <span class="badge" :class="'phase phase-' + store.phase">{{ store.phase }}</span>
+            </div>
+            <p class="phase-title">{{ title }}</p>
+            <p class="muted" v-if="hint">{{ hint }}</p>
+
+            <h3>可发送事件</h3>
+            <div class="events">
+              <button
+                v-for="ev in events"
+                :key="ev.type"
+                class="btn small"
+                :disabled="!ev.enabled"
+                @click="store.send(ev.type)"
+              >
+                {{ ev.label }} <code>{{ ev.type }}</code>
+              </button>
+            </div>
+
+            <h3>转移历史</h3>
+            <ol class="history">
+              <li v-for="row in history" :key="row.seq">
+                <span class="from">{{ row.from }}</span>
+                <span class="arrow">→</span>
+                <span class="to">{{ row.to }}</span>
+                <code>{{ row.type }}</code>
+                <time>{{ row.time }}</time>
+              </li>
+              <li v-if="!history.length" class="muted">还没有转移</li>
+            </ol>
+
+            <details class="sm-note">
+              <summary>状态表</summary>
+              <pre>boot → idle → creating / matching / syncing
+creating → inRoom
+matching → acking → inRoom
+matching → idle（cancel / timeout）
+idle / creating / matching → occupied（已在房间）
+inRoom → leaving → idle
+任意 → error → idle</pre>
+            </details>
+          </section>
+
+          <section class="panel" v-scope="LoginPanel()">
+            <div class="panel-head">
+              <h2>登录 / Cookie</h2>
+              <span class="badge" :class="loggedIn ? 'ok' : 'warn'">
+                {{ loggedIn ? '已登录' : '未登录' }}
+              </span>
+            </div>
+            <p v-if="loggedIn" class="muted">
+              uid {{ store.account.userId }} · {{ store.account.nickname }}
+            </p>
+            <p v-else class="muted">
+              页面通过 <code>/login/status</code> 检查登录态。扫码登录后回到本页点一次「重新检查登录」。
+            </p>
+
+            <label class="field">
+              <span>粘贴 Cookie（可选，会写入 localStorage 和 document.cookie）</span>
+              <textarea
+                v-model="store.cookieInput"
+                rows="3"
+                spellcheck="false"
+                placeholder="MUSIC_U=...; __csrf=...;"
+              ></textarea>
+            </label>
+            <div class="row">
+              <button class="btn small" @click="store.saveCookie()">保存 Cookie</button>
+              <span class="muted mono">{{ mask }}</span>
+            </div>
+            <p class="hint">
+              匹配 SSE 不走 body，必须让浏览器本身在请求头里带登录 Cookie；所以本页会把
+              localStorage 里的 cookie 同步一份到 document.cookie。普通 HTTP 请求只在
+              body 里带 Android 伪装字段，并通过 <code>mergeCookie=body</code> 合并浏览器
+              Cookie。
+            </p>
+          </section>
+        </aside>
+
+        <section class="col-main">
+          <section class="panel" v-scope="LobbyPanel()" v-if="store.lobbyVisible">
+            <div class="panel-head">
+              <h2>大厅</h2>
+              <span class="badge" :class="matching ? 'warn' : ''">{{ store.phase }}</span>
+            </div>
+
+            <div class="field-row">
+              <label class="field">
+                <span>匹配用歌 songId</span>
+                <input v-model="store.songId" inputmode="numeric" placeholder="例如 347230" />
+              </label>
+              <label class="field">
+                <span>创建类型</span>
+                <select v-model.number="store.createType">
+                  <option :value="2">公开房（2，允许陌生人）</option>
+                  <option :value="1">私密房（1，仅邀请）</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="row">
+              <button
+                class="btn primary"
+                :disabled="!store.songId || busy"
+                @click="store.send('CREATE_ROOM')"
+              >
+                创建房间
+              </button>
+              <button
+                class="btn"
+                :disabled="!store.songId || busy"
+                @click="store.send('START_MATCH')"
+              >
+                进入匹配池
+              </button>
+              <button class="btn ghost" :disabled="busy" @click="store.send('SYNC')">
+                恢复上次状态
+              </button>
+            </div>
+            <p class="hint">
+              创建房间走 <code>/multi/room/create</code>；匹配走 SSE + <code>/multi/match</code> +
+              <code>/multi/match/ack</code>，需要第二个在线用户。
+            </p>
+
+            <div class="share-box">
+              <div class="subhead">
+                <h3>通过分享链接加入</h3>
+                <span class="badge" :class="store.shareError ? 'danger' : ''">
+                  {{ store.shareStatus || '待解析' }}
+                </span>
+              </div>
+              <div class="row">
+                <input
+                  v-model="store.shareInput"
+                  placeholder="粘贴 multishare 链接，或 roomId"
+                />
+                <button
+                  class="btn small"
+                  :disabled="busy"
+                  @click="store.parseShareLink()"
+                >
+                  解析
+                </button>
+                <button
+                  class="btn small primary"
+                  :disabled="!store.shareRoomId || busy"
+                  @click="store.send('JOIN_SHARE')"
+                >
+                  加入
+                </button>
+                <button
+                  v-if="store.phase === 'joining'"
+                  class="btn small danger"
+                  @click="store.send('CANCEL')"
+                >
+                  取消
+                </button>
+              </div>
+              <p v-if="store.shareRoomId" class="hint">
+                roomId <code>{{ store.shareRoomId }}</code> · inviterUid
+                <code>{{ store.shareInviterUid || '0' }}</code>
+              </p>
+              <p v-if="store.shareError" class="hint error-text">
+                {{ store.shareError }}
+              </p>
+            </div>
+
+            <div v-if="matching" class="match-box">
+              <div class="kv">
+                <span>SSE</span>
+                <span class="badge" :class="sseClass">{{ store.sse }}</span>
+              </div>
+              <div class="kv">
+                <span>等待</span>
+                <span>{{ queueTip }}</span>
+              </div>
+              <div class="kv" v-if="store.linkHost">
+                <span>linkHost</span>
+                <code>{{ store.linkHost }}</code>
+              </div>
+              <div class="row">
+                <button class="btn small danger" @click="store.send('CANCEL')">
+                  取消匹配
+                </button>
+                <button class="btn small ghost" @click="store.send('TIMEOUT')">
+                  手动触发超时
+                </button>
+              </div>
+              <p class="hint">
+                先收到 SSE <code>connected</code> 才会真正调用 <code>/multi/match</code>；收到
+                <code>ready</code> 后自动 ack。超时按钮只是把 FSM 的 TIMEOUT 事件手动点出来。
+              </p>
+            </div>
+          </section>
+
+          <section class="panel" v-if="store.phase === 'occupied'">
+            <div class="panel-head">
+              <h2>已经在房间里</h2>
+              <span class="badge warn">occupied</span>
+            </div>
+            <p>
+              当前账号已在房间 <code>{{ store.existingRoomId }}</code>
+              <span class="muted">
+                （{{ store.existingRoomType || '未知类型' }} · bizType
+                {{ store.existingRoomBizType }}）
+              </span>
+            </p>
+            <p class="hint">
+              创建房间或进入匹配池前必须先处理旧房；直接创建会返回
+              <code>MULTI_ACK_ALREADY_IN_ROOM</code>。可以恢复该房间，或退出后重新创建。
+            </p>
+            <div class="row">
+              <button class="btn primary" @click="store.send('RESUME')">恢复房间</button>
+              <button class="btn danger" @click="store.send('EXIT_EXISTING')">退出旧房</button>
+              <button class="btn ghost" @click="store.send('RESET')">忽略</button>
+            </div>
+          </section>
+
+          <section class="panel" v-scope="RoomPanel()" v-if="store.phase === 'inRoom'">
+            <div class="panel-head">
+              <h2>房间 <code>{{ store.roomId }}</code></h2>
+              <div class="head-actions">
+                <button class="btn small ghost" @click="store.copyShareLink()">
+                  {{ store.copiedShare ? '已复制' : '复制分享链接' }}
+                </button>
+                <button class="btn small danger" @click="store.send('LEAVE')">退出房间</button>
+              </div>
+            </div>
+            <div class="room-tags" v-if="store.roomTags.length">
+              <span class="muted">标签</span>
+              <span v-for="tag in store.roomTags" :key="tag" class="badge">{{ tag }}</span>
+            </div>
+
+            <div class="meta-table-wrap">
+              <table class="meta-table">
+                <thead>
+                  <tr>
+                    <th>chatRoomId</th>
+                    <th>roomType</th>
+                    <th>roomBizType</th>
+                    <th>specialOperate</th>
+                    <th>nextAddSong</th>
+                    <th>online</th>
+                    <th>version</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td :title="store.chatRoomId">{{ store.chatRoomId || '-' }}</td>
+                    <td :title="store.roomType">{{ store.roomType || '-' }}</td>
+                    <td>{{ store.roomBizType }}</td>
+                    <td>{{ store.specialOperate }}</td>
+                    <td>{{ store.nextAddSongDuration }}s</td>
+                    <td>{{ store.onlineNums }}</td>
+                    <td>{{ store.version }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p class="hint" v-if="store.userSubjectId">
+              userSubjectId <code>{{ store.userSubjectId }}</code>
+            </p>
+
+            <div class="row nim-row">
+              <label class="check">
+                <input
+                  type="checkbox"
+                  v-model="store.useNim"
+                  @change="store.setNimEnabled($event.target.checked)"
+                />
+                NIM 实时
+              </label>
+              <span class="muted">{{ store.nimStatus }}</span>
+              <button
+                class="btn tiny ghost"
+                v-if="store.useNim"
+                @click="store.reconnectNim()"
+              >
+                重连
+              </button>
+              <span class="muted">关闭时走 HTTP 兜底</span>
+            </div>
+
+            <div class="player">
+              <div class="cover" v-if="currentSong && currentSong.cover">
+                <img :src="currentSong.cover" alt="封面" />
+              </div>
+              <div class="player-main">
+                <div class="song-title">
+                  {{ currentSong ? currentSong.name : ('songId ' + (store.playSong ? store.playSong.songId : '-')) }}
+                </div>
+                <div class="muted">
+                  {{ currentSong ? currentSong.artist : '等待 /song/detail 返回...' }}
+                </div>
+                <div class="muted" v-if="currentRequester">
+                  点歌人 {{ currentRequester }}
+                </div>
+                <div class="progress">
+                  <span>{{ formatTime(serverTime) }}</span>
+                  <progress
+                    class="progress-native"
+                    :value="progressPercent"
+                    max="100"
+                  ></progress>
+                  <span>{{ formatTime(store.songDuration || store.audioDuration) }}</span>
+                </div>
+                <div class="muted">
+                  赞 {{ store.zanCnt }} · bizId
+                  {{ store.playSong ? store.playSong.songBizId : '-' }} · 加歌冷却
+                  {{ store.nextAddSongDuration }}s
+                </div>
+                <div class="row">
+                  <button class="btn small" @click="store.operateSong(3)">点赞 (3)</button>
+                  <button class="btn small" @click="store.operateSong(5)">红心 (5)</button>
+                  <button class="btn small" @click="store.operateSong(4)">切歌 (4)</button>
+                  <button class="btn small ghost" @click="store.refreshStatus()">刷新状态</button>
+                  <button class="btn small ghost" @click="store.heartbeat()">立即心跳</button>
+                </div>
+                <audio id="player" controls preload="auto" class="audio"></audio>
+                <div class="sync-line">
+                  <span>本机 {{ formatTime(store.audioCurrentTime) }}</span>
+                  <span>服务端 {{ formatTime(serverTime) }}</span>
+                  <span :class="driftClass">误差 {{ driftText }}</span>
+                  <span v-if="store.audioRate !== 1" class="muted">
+                    ×{{ store.audioRate.toFixed(2) }}
+                  </span>
+                  <label class="check">
+                    <input type="checkbox" v-model="store.audioFollow" /> 自动跟随
+                  </label>
+                  <button class="btn tiny" @click="store.alignAudio()">对齐</button>
+                  <button class="btn tiny ghost" @click="store.reloadAudio()">重载音频</button>
+                </div>
+                <p
+                  v-if="audioStatusText"
+                  class="hint"
+                  :class="store.audioError ? 'error-text' : 'warn-text'"
+                >
+                  {{ audioStatusText }}
+                </p>
+              </div>
+            </div>
+
+            <div class="subpanel">
+              <div class="subhead">
+                <h3>待播队列 <span class="muted">({{ queue.length }})</span></h3>
+                <button class="btn tiny ghost" @click="store.refreshQueue()">刷新</button>
+              </div>
+              <div class="row">
+                <input v-model="store.addSongId" inputmode="numeric" placeholder="添加 songId" />
+                <button class="btn small" @click="store.operateSong(1)">添加 (1)</button>
+              </div>
+              <ul class="song-list">
+                <li v-for="row in queue" :key="row.bizId">
+                  <span class="idx">{{ row.index }}</span>
+                  <span class="song-main">
+                    <span class="song-name">{{ row.title }}</span>
+                    <span
+                      class="muted"
+                      :title="row.rcmdUid ? '点歌人 uid ' + row.rcmdUid : ''"
+                    >
+                      {{ row.artist }}
+                      <template v-if="row.nickname || row.rcmdUid">
+                        · {{ row.nickname || ('uid ' + row.rcmdUid) }}
+                      </template>
+                    </span>
+                  </span>
+                  <span class="muted">+{{ row.upCnt }}</span>
+                  <button class="btn tiny" @click="store.operateSong(2, row)">顶</button>
+                  <button class="btn tiny danger" @click="store.operateSong(7, row)">删</button>
+                </li>
+                <li v-if="!queue.length" class="muted">
+                  队列为空，或只包含当前播放歌曲
+                </li>
+              </ul>
+            </div>
+
+            <div class="subpanel">
+              <div class="subhead">
+                <h3>已播 <span class="muted">({{ played.length }})</span></h3>
+                <button class="btn tiny ghost" @click="store.refreshPlayed()">刷新</button>
+              </div>
+              <ul class="song-list">
+                <li v-for="row in played" :key="row.bizId || row.index">
+                  <span class="idx">{{ row.index }}</span>
+                  <span class="song-main">
+                    <span class="song-name">{{ row.title }}</span>
+                    <span
+                      class="muted"
+                      :title="row.rcmdUid ? '点歌人 uid ' + row.rcmdUid : ''"
+                    >
+                      {{ row.artist }}
+                      <template v-if="row.nickname || row.rcmdUid">
+                        · {{ row.nickname || ('uid ' + row.rcmdUid) }}
+                      </template>
+                    </span>
+                  </span>
+                  <span class="muted" v-if="row.playEnd">{{ clock(row.playEnd) }}</span>
+                  <span class="muted">赞 {{ row.zanCnt }}</span>
+                </li>
+                <li v-if="!played.length" class="muted">暂无已播歌曲</li>
+              </ul>
+            </div>
+
+            <div class="two-col">
+              <div class="subpanel">
+                <div class="subhead">
+                  <h3>成员 <span class="muted">({{ members.length }})</span></h3>
+                  <button class="btn tiny ghost" @click="store.refreshMembers()">刷新</button>
+                </div>
+                <ul class="member-list">
+                  <li v-for="member in members" :key="member.uid">
+                    <span class="member-name">
+                      {{ member.nickname }} <code>{{ member.uid }}</code>
+                    </span>
+                    <span class="muted">
+                      推荐 {{ member.rcmdSongCount }} · 赞 {{ member.likeCount }}
+                    </span>
+                    <button class="btn tiny" @click="store.loadMemberInfo(member.uid)">
+                      详情
+                    </button>
+                  </li>
+                  <li v-if="!members.length" class="muted">暂无成员</li>
+                </ul>
+                <pre v-if="store.memberInfo" class="json">{{ store.memberInfo }}</pre>
+              </div>
+
+              <div class="subpanel">
+                <div class="subhead">
+                  <h3>聊天</h3>
+                  <button class="btn tiny ghost" @click="store.refreshChat()">刷新</button>
+                </div>
+                <div class="chat-list">
+                  <div v-for="message in messages" :key="message.id" class="chat-row">
+                    <span class="who">{{ message.nickname }}</span>
+                    <span class="what">{{ message.text }}</span>
+                    <time>{{ clock(message.sendTime) }}</time>
+                  </div>
+                  <p v-if="!messages.length" class="muted">暂无消息</p>
+                </div>
+                <div class="row">
+                  <input
+                    v-model="store.chatInput"
+                    placeholder="说点什么，回车发送"
+                    @keyup.enter="store.sendChat()"
+                  />
+                  <button class="btn small" @click="store.sendChat()">发送</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="row">
+              <button class="btn small ghost" @click="store.loadRecord()">听歌记录</button>
+              <span class="hint">
+                /multi/match/room/user/list · /room/user/info · /multi/record 都在这里
+              </span>
+            </div>
+            <pre v-if="store.record" class="json">{{ store.record }}</pre>
+          </section>
+
+          <section class="panel" v-scope="LogPanel()">
+            <div class="panel-head">
+              <h2>日志</h2>
+              <button class="btn tiny ghost" @click="clear()">清空</button>
+            </div>
+
+            <h3>API 请求</h3>
+            <details v-for="row in apiRows" :key="row.id" class="api-row" :class="{ failed: !row.ok }">
+              <summary>
+                <span class="method">POST</span>
+                <code class="path" :title="row.url">{{ row.path }}</code>
+                <span class="code" :class="row.ok ? 'ok' : 'danger'">{{ row.code }}</span>
+                <span class="muted">{{ row.ms }}ms</span>
+                <button
+                  type="button"
+                  class="btn tiny ghost copy-btn"
+                  title="复制完整 URL / request / response"
+                  @click.stop.prevent="store.copyLog(row)"
+                >
+                  {{ store.copiedLogId === row.id ? '已复制' : '复制' }}
+                </button>
+              </summary>
+              <pre>{{ row.pretty }}</pre>
+            </details>
+            <p v-if="!apiRows.length" class="muted">还没有请求</p>
+
+            <h3>SSE 通知（点击展开原始 JSON）</h3>
+            <details v-for="ev in sseRows" :key="ev.id" class="api-row">
+              <summary>
+                <time>{{ clock(ev.at) }}</time>
+                <strong>{{ ev.type }}</strong>
+                <span class="muted">{{ ev.summary }}</span>
+              </summary>
+              <pre>{{ ev.pretty }}</pre>
+            </details>
+            <p v-if="!sseRows.length" class="muted">还没有 SSE 通知</p>
+
+            <h3>NIM 通知（点击展开原始 JSON）</h3>
+            <details v-for="ev in nimRows" :key="ev.id" class="api-row">
+              <summary>
+                <time>{{ clock(ev.at) }}</time>
+                <strong>{{ ev.type }}</strong>
+                <span class="muted">{{ ev.summary }}</span>
+              </summary>
+              <pre>{{ ev.pretty }}</pre>
+            </details>
+            <p v-if="!nimRows.length" class="muted">还没有 NIM 通知</p>
+
+            <h3>状态 / 事件</h3>
+            <ul class="event-list">
+              <li v-for="row in eventRows" :key="row.id" :class="'lv-' + row.level">
+                <time>{{ clock(row.at) }}</time>
+                <span>{{ row.text }}</span>
+              </li>
+              <li v-if="!eventRows.length" class="muted">还没有事件</li>
+            </ul>
+          </section>
+
+          <footer class="foot">
+            <p>仅用于接口联调，不追求好用；匹配需要第二个在线用户，单人可用「创建房间」走完房间流程。</p>
+            <p>petite-vue 已放在 <code>vendor/petite-vue.js</code>，无需构建；接口说明见同目录 README。</p>
+          </footer>
+        </section>
+      </main>
+    </div>
+
+    <script src="/multi_listen_fsm/vendor/petite-vue.js"></script>
+    <script src="/multi_listen_fsm/js/fsm.js"></script>
+    <script src="/multi_listen_fsm/js/api.js"></script>
+    <script src="/multi_listen_fsm/js/core.js"></script>
+    <script src="/multi_listen_fsm/js/room.js"></script>
+    <script src="/multi_listen_fsm/js/nim.js"></script>
+    <script src="/multi_listen_fsm/js/match.js"></script>
+    <script src="/multi_listen_fsm/js/panels.js"></script>
+    <script src="/multi_listen_fsm/js/app.js"></script>
+  </body>
+</html>

@@ -48,6 +48,25 @@
       color: #333;
       border-color: rgba(0,0,0,0.08);
     }
+
+    /* docsify dark.css still hardcodes a near-white even-row background.
+       Use a neutral translucent stripe so tables work in both themes. */
+    .markdown-section table tr:nth-child(2n) {
+      background-color: rgba(127, 127, 127, 0.1);
+    }
+
+    .markdown-section table tr {
+      border-top-color: rgba(127, 127, 127, 0.28);
+    }
+
+    .markdown-section table td,
+    .markdown-section table th {
+      border-color: rgba(127, 127, 127, 0.28);
+    }
+
+    .markdown-section p.tip {
+      background-color: rgba(127, 127, 127, 0.1);
+    }
     html, body, .sidebar, .content, .markdown-section,
     .sidebar-nav, .search, .docsify-pagination-container {
       transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
