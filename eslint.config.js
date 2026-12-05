@@ -80,7 +80,7 @@ module.exports = defineConfig([
       ],
     },
   },
-  globalIgnores(['**/public/']),
+  globalIgnores(['**/public/', '**/.dsh-tmp/**']),
   {
     files: ['**/*.ts'],
     languageOptions: {

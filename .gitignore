@@ -9,5 +9,6 @@ bin
 anonymous_token
 .vercel
 .env
+.dsh-tmp/
 IFLOW.md
 precompiled
