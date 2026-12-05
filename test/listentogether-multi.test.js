@@ -1,6 +1,7 @@
 const assert = require('assert')
 const landing = require('../module/listentogether_multi_landing_info')
 const played = require('../module/listentogether_multi_match_played_song_list')
+const heartbeat = require('../module/listentogether_multi_match_heartbeat')
 const songInfo = require('../module/listentogether_multi_played_song_info')
 const record = require('../module/listentogether_multi_record')
 const roomUserInfo = require('../module/listentogether_multi_match_room_user_info')
@@ -36,6 +37,22 @@ describe('multi-listen endpoints used by music-party', () => {
     const call = capture(landing, { roomId: 'r_1', inviterUid: '42' })
     assert.strictEqual(call.uri, '/api/listen/together/multi/landing/info/get')
     assert.deepStrictEqual(call.data, { roomId: 'r_1', inviterUid: '42' })
+  })
+
+  it('stamps heartbeat request/response timestamps', async () => {
+    const before = Date.now()
+    const res = await heartbeat({ roomId: 'r_1' }, () =>
+      Promise.resolve({ body: { code: 200, data: { roomPlaySongInfo: {} } } }),
+    )
+    assert.ok(res.body.data.heartbeatRequestSentAt >= before)
+    assert.ok(
+      res.body.data.heartbeatResponseReceivedAt >=
+        res.body.data.heartbeatRequestSentAt,
+    )
+    assert.strictEqual(
+      res.body.heartbeatRequestSentAt,
+      res.body.data.heartbeatRequestSentAt,
+    )
   })
 
   it('builds the played-song page request', () => {
