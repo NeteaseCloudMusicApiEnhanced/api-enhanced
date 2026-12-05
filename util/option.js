@@ -21,6 +21,8 @@ const createOption = (query, crypto = '', checkToken = false) => {
     domain: query.domain || '',
     checkToken: query.checkToken || checkToken,
     headers: query.headers || {},
+    preserveBigInt:
+      query.preserveBigInt === true || query.preserveBigInt === 'true',
     timeout: query.timeout || 0,
   }
 }

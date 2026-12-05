@@ -19,6 +19,7 @@ const {
   generateRandomChineseIP,
 } = require('./index')
 const { URLSearchParams, URL } = require('url')
+const parseBigIntJson = require('./parseBigIntJson')
 const { APP_CONF } = require('./config.json')
 const { loadNeapiKey } = require('./neapiKey')
 const {
@@ -461,6 +462,10 @@ const createRequest = async (uri, data, options) => {
       httpsAgent: createHttpsAgent(),
     }
 
+    if (options.preserveBigInt) {
+      settings.transformResponse = [(data) => data]
+    }
+
     // 自定义超时
     if (options.timeout > 0) {
       settings.timeout = options.timeout
@@ -580,20 +585,29 @@ const createRequest = async (uri, data, options) => {
               xeapiSessionId = res.headers['x-encr-ssid']
               xeapiSessionKey = res.headers['x-encr-sskey']
             }
-            answer.body = encrypt.xeapiResDecrypt(Buffer.from(body))
+            answer.body = encrypt.xeapiResDecrypt(
+              Buffer.from(body),
+              options.preserveBigInt,
+            )
           } else if (use_neapi) {
             answer.body = encrypt.neapiResDecrypt(
               Buffer.from(body).toString(),
               loadNeapiKey(),
+              options.preserveBigInt,
             )
           } else if (use_e_r) {
             answer.body = encrypt.eapiResDecrypt(
               body.toString('hex').toUpperCase(),
               headers['x-aeapi'],
+              options.preserveBigInt,
             )
           } else {
             answer.body =
-              typeof body === 'object' ? body : parse(body.toString())
+              typeof body === 'object'
+                ? body
+                : options.preserveBigInt
+                  ? parseBigIntJson(body.toString())
+                  : parse(body.toString())
           }
 
           if (answer.body.code) {

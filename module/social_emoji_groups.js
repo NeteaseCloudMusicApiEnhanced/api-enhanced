@@ -4,9 +4,7 @@ const createOption = require('../util/option.js')
 
 module.exports = (query, request) => {
   const resourceType = Number(query.resourceType) || 3
-  return request(
-    `/api/social/emoji/groups`,
-    { resourceType },
-    createOption(query, 'eapi'),
-  )
+  const option = createOption(query, 'eapi')
+  option.preserveBigInt = true
+  return request(`/api/social/emoji/groups`, { resourceType }, option)
 }

@@ -326,6 +326,9 @@
   store.refreshPlayed = function () {
     return app.refreshPlayed(store)
   }
+  store.prependPlayed = function (song) {
+    return app.prependPlayed(store, song)
+  }
   store.refreshMembers = function () {
     return app.refreshMembers(store)
   }

@@ -13,9 +13,7 @@ module.exports = (query, request) => {
     cursor: query.cursor ? String(query.cursor) : '',
     size: Math.min(Math.max(Number(query.size) || 20, 1), 50),
   }
-  return request(
-    `/api/social/emoji/groups/detail/page`,
-    data,
-    createOption(query, 'eapi'),
-  )
+  const option = createOption(query, 'eapi')
+  option.preserveBigInt = true
+  return request(`/api/social/emoji/groups/detail/page`, data, option)
 }

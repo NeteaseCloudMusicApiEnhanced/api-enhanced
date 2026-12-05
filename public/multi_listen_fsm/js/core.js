@@ -287,7 +287,8 @@
     }
     if (version) store.version = version
 
-    const previousSongId = String((store.playSong || {}).songId || '')
+    const previousSong = store.playSong
+    const previousSongId = String((previousSong || {}).songId || '')
     store.playSong = playInfo.playSong
     if (playInfo.nextSongs !== undefined) {
       store.nextSongs = asArray(playInfo.nextSongs)
@@ -309,7 +310,8 @@
       store._lastSongEndSongId = ''
       if (previousSongId) {
         log('info', '切歌 ' + previousSongId + ' → ' + nextSongId)
-        app.refreshQueues(store)
+        app.prependPlayed?.(store, previousSong)
+        app.refreshQueue(store)
       }
     }
     if (nextSongId !== previousSongId && nextSongId !== store._detailSongId) {

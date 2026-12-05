@@ -115,23 +115,46 @@
     if (!ctx.roomId) return
     const roomId = String(ctx.roomId)
     try {
-      const result = await api.call(
-        '/listentogether/multi/match/wait/song/list',
-        {
-          roomId: roomId,
-          page: JSON.stringify({ size: 50 }),
-        },
-      )
-      if (String(ctx.roomId) !== roomId) return
-      if (!result.ok) return
-      const data = result.body.data || {}
-      if (Array.isArray(data.roomTagList)) {
-        ctx.roomTags = data.roomTagList.map(String).filter(Boolean)
+      const allRows = []
+      const seenRows = new Set()
+      const seenCursors = new Set()
+      let cursor = ''
+      let more = true
+      while (more) {
+        const page = { size: 50 }
+        if (cursor) page.cursor = cursor
+        const result = await api.call(
+          '/listentogether/multi/match/wait/song/list',
+          {
+            roomId: roomId,
+            page: JSON.stringify(page),
+          },
+        )
+        if (String(ctx.roomId) !== roomId) return
+        if (!result.ok) return
+        const data = result.body.data || {}
+        if (Array.isArray(data.roomTagList)) {
+          ctx.roomTags = data.roomTagList.map(String).filter(Boolean)
+        }
+        for (const row of asArray(data.songLists)) {
+          const info = row.songInfo || {}
+          const key = String(info.bizId || info.resourceId || '')
+          if (seenRows.has(key)) continue
+          seenRows.add(key)
+          allRows.push(row)
+        }
+        const p = data.page || {}
+        more = p.more === true
+        const next = p.cursor || ''
+        if (!more || !next || seenCursors.has(next)) break
+        seenCursors.add(next)
+        cursor = next
       }
+
       const playingBizId = String(
         (ctx.playSong && ctx.playSong.songBizId) || '',
       )
-      ctx.queue = asArray(data.songLists)
+      ctx.queue = allRows
         .filter(function (row) {
           const info = row.songInfo || {}
           return String(info.bizId || '') !== playingBizId
@@ -198,6 +221,38 @@
     } finally {
       ctx._playedInFlight = false
     }
+  }
+
+  function prependPlayed(ctx, song) {
+    if (!song) return
+    const info = song.songInfo || song
+    const songId = Number(info.resourceId || info.songId || 0)
+    if (!songId) return
+    const bizId = String(info.bizId || song.bizId || songId)
+    if (
+      ctx.played.some(function (row) {
+        return String(row.bizId) === bizId && Number(row.songId) === songId
+      })
+    ) {
+      return
+    }
+    ctx.played.unshift({
+      index: 1,
+      songId: songId,
+      bizId: bizId,
+      title: info.title || info.name || '未知歌曲',
+      artist: asArray(info.artistName).join('/') || info.artist || '',
+      cover: info.coverUrl || info.cover || '',
+      upCnt: 0,
+      rcmdUid: info.songRcmdUid || song.songRcmdUid || 0,
+      nickname: '',
+      status: 0,
+      playEnd: Date.now(),
+    })
+    ctx.played.forEach(function (row, index) {
+      row.index = index + 1
+    })
+    ctx.playedAt = Date.now()
   }
 
   function refreshQueues(ctx) {
@@ -497,6 +552,7 @@
     refreshQueue,
     refreshPlayed,
     refreshQueues,
+    prependPlayed,
     updateUserList,
     refreshMembers,
     refreshChat,

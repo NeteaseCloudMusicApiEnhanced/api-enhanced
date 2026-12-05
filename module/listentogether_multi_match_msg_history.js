@@ -17,9 +17,7 @@ module.exports = (query, request) => {
     direction: Number(query.direction) || 0,
     page: JSON.stringify(page),
   }
-  return request(
-    `/api/listen/together/multi/match/msg/history`,
-    data,
-    createOption(query, 'eapi'),
-  )
+  const option = createOption(query, 'eapi')
+  option.preserveBigInt = true
+  return request(`/api/listen/together/multi/match/msg/history`, data, option)
 }

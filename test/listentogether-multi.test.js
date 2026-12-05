@@ -18,6 +18,8 @@ const collect = require('../module/social_emoji_collect')
 const cancel = require('../module/social_emoji_cancel')
 const groups = require('../module/social_emoji_groups')
 const groupPage = require('../module/social_emoji_groups_detail_page')
+const expressionList = require('../module/comment_expression_list')
+const emojiHomeAll = require('../module/social_emoji_bff_home_all')
 const share = require('../module/share_resolve')
 
 const capture = (module, query) => {
@@ -232,5 +234,15 @@ describe('multi-listen endpoints used by music-party', () => {
       cursor: 'next',
       size: 20,
     })
+  })
+
+  it('builds the comment expression and VIP emoji requests', () => {
+    const expressions = capture(expressionList, { updateTime: '123' })
+    assert.strictEqual(expressions.uri, '/api/comment/expression/list')
+    assert.deepStrictEqual(expressions.data, { updateTime: '123' })
+
+    const home = capture(emojiHomeAll, {})
+    assert.strictEqual(home.uri, '/api/social/emoji/bff/home/all')
+    assert.deepStrictEqual(home.data, {})
   })
 })

@@ -199,8 +199,8 @@ flowchart LR
 | POST | `/listentogether/multi/match/cancel` | 取消匹配 |
 | POST | `/listentogether/multi/match/exit` | 退出房间 |
 | POST | `/listentogether/multi/match/heartbeat` | 心跳（默认 4s）+ 播放进度 |
-| POST | `/listentogether/multi/match/wait/song/list` | 全量待播队列 |
-| POST | `/listentogether/multi/match/played/song/list` | 已播队列（`size=50`, `sort=1`） |
+| POST | `/listentogether/multi/match/wait/song/list` | 待播队列（按 page.cursor 分页拉全量） |
+| POST | `/listentogether/multi/match/played/song/list` | 已播队列（`size=50`, `sort=1`，首屏 + 切歌增量） |
 | POST | `/listentogether/multi/match/song/operate` | 加歌 / 顶歌 / 点赞 / 切歌 / 红心 / 删除 |
 | POST | `/listentogether/multi/special/song/operate` | 特殊房的歌曲操作 |
 | POST | `/listentogether/multi/match/msg/history` | 普通房聊天历史 |

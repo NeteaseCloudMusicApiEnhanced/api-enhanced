@@ -2,6 +2,7 @@ const CryptoJS = require('crypto-js')
 const crypto = require('crypto')
 const forge = require('node-forge')
 const zlib = require('zlib')
+const parseBigIntJson = require('./parseBigIntJson')
 const zstd = require('./zstd')
 const iv = '0102030405060708'
 const presetKey = '0CoJUm6Qyw8W8jud'
@@ -95,7 +96,11 @@ const eapi = (url, object) => {
     params: aesEncrypt(data, 'ecb', eapiKey, '', 'hex'),
   }
 }
-const eapiResDecrypt = (encryptedParams, aeapi = false) => {
+const eapiResDecrypt = (
+  encryptedParams,
+  aeapi = false,
+  preserveBigInt = false,
+) => {
   // 使用aesDecrypt解密参数
   try {
     const decrypted = aesDecrypt(encryptedParams, 'ecb', eapiKey, '', 'hex') // WordArray
@@ -107,10 +112,14 @@ const eapiResDecrypt = (encryptedParams, aeapi = false) => {
         'base64',
       )
       const decompressed = zlib.gunzipSync(decryptedBuffer)
-      return JSON.parse(decompressed.toString())
+      return preserveBigInt
+        ? parseBigIntJson(decompressed.toString())
+        : JSON.parse(decompressed.toString())
     } else {
       // 普通解密：直接转 UTF-8 字符串
-      return JSON.parse(decrypted.toString(CryptoJS.enc.Utf8))
+      return preserveBigInt
+        ? parseBigIntJson(decrypted.toString(CryptoJS.enc.Utf8))
+        : JSON.parse(decrypted.toString(CryptoJS.enc.Utf8))
     }
   } catch (error) {
     console.log(`eapiResDecrypt error:`, error)
@@ -309,13 +318,15 @@ const xeapi = (uri, data, options = {}) => {
   }
 }
 
-const xeapiResDecrypt = (body) => {
+const xeapiResDecrypt = (body, preserveBigInt = false) => {
   const decrypted = aesEcbDecrypt(eapiKey, body)
   const plaintext =
     decrypted[0] === 0x1f && decrypted[1] === 0x8b
       ? zlib.gunzipSync(decrypted)
       : decrypted
-  return JSON.parse(plaintext.toString())
+  return preserveBigInt
+    ? parseBigIntJson(plaintext.toString())
+    : JSON.parse(plaintext.toString())
 }
 
 const xeapiDecryptPublicKey = (encryptedData) => {
@@ -366,17 +377,18 @@ const neapi = (data, config) => {
 }
 
 // Some error responses repeat the same document back to back.
-const parseBody = (text) => {
+const parseBody = (text, preserveBigInt = false) => {
+  const parse = preserveBigInt ? parseBigIntJson : JSON.parse
   try {
-    return JSON.parse(text)
+    return parse(text)
   } catch (error) {
     const boundary = text.indexOf('}{')
     if (boundary < 0) throw error
-    return JSON.parse(text.slice(0, boundary + 1))
+    return parse(text.slice(0, boundary + 1))
   }
 }
 
-const neapiResDecrypt = (body, config) => {
+const neapiResDecrypt = (body, config, preserveBigInt = false) => {
   const raw = Buffer.from(String(body).trim(), 'base64')
   const nonceLen = raw.readUInt16LE(6)
   const nonce = raw.subarray(8, 8 + nonceLen)
@@ -398,7 +410,7 @@ const neapiResDecrypt = (body, config) => {
     decipher.update(sealed.subarray(0, sealed.length - NEAPI_TAG_LEN)),
     decipher.final(),
   ])
-  return parseBody(zstd.decompress(compressed).toString())
+  return parseBody(zstd.decompress(compressed).toString(), preserveBigInt)
 }
 
 module.exports = {
