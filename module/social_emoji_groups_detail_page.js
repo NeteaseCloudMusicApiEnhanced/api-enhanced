@@ -4,7 +4,10 @@ const createOption = require('../util/option.js')
 module.exports = (query, request) => {
   const emojiGroupId = String(query.emojiGroupId || '')
   if (!/^-?\d{1,24}$/.test(emojiGroupId))
-    throw new Error('emojiGroupId 必须是数字')
+    return {
+      status: 400,
+      body: { code: 400, msg: 'emojiGroupId 必须是数字' },
+    }
   const data = {
     emojiGroupId,
     cursor: query.cursor ? String(query.cursor) : '',

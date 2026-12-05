@@ -5,7 +5,10 @@ const createOption = require('../util/option.js')
 module.exports = (query, request) => {
   const roomId = String(query.roomId || '')
   if (!/^[1-9]\d{0,23}$/.test(roomId))
-    throw new Error('roomId 必须传 chatRoomId（纯数字）')
+    return {
+      status: 400,
+      body: { code: 400, msg: 'roomId 必须传 chatRoomId（纯数字）' },
+    }
 
   const data = {
     bizTag: query.bizTag || 'music_listenTogether',
