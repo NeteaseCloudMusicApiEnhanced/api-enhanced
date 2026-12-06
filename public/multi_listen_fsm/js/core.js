@@ -87,6 +87,9 @@
     memberInfo: '',
     messages: [],
     chatInput: '',
+    inviteUsers: [],
+    inviteLoading: false,
+    inviteError: '',
     addSongId: '',
     record: '',
 
@@ -444,6 +447,9 @@
     store.memberInfo = ''
     store.messages = []
     store.chatInput = ''
+    store.inviteUsers = []
+    store.inviteLoading = false
+    store.inviteError = ''
     store.addSongId = ''
     store.record = ''
     store.lastHeartbeatAt = 0

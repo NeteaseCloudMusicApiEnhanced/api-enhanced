@@ -445,6 +445,13 @@ inRoom → leaving → idle
                 </div>
                 <ul class="member-list">
                   <li v-for="member in members" :key="member.uid">
+                    <social-avatar
+                      class="member-avatar"
+                      :src="member.avatar"
+                      :name="member.nickname"
+                      :pendant="member.pendant"
+                      size="36"
+                    ></social-avatar>
                     <span class="member-name">
                       {{ member.nickname }} <code>{{ member.uid }}</code>
                     </span>
@@ -466,21 +473,76 @@ inRoom → leaving → idle
                   <button class="btn tiny ghost" @click="store.refreshChat()">刷新</button>
                 </div>
                 <div class="chat-list">
-                  <div v-for="message in messages" :key="message.id" class="chat-row">
-                    <span class="who">{{ message.nickname }}</span>
-                    <span class="what">{{ message.text }}</span>
-                    <time>{{ clock(message.sendTime) }}</time>
+                  <div
+                    v-for="message in messages"
+                    :key="message.id"
+                    class="chat-row"
+                    :class="{ 'is-system': message.isSystem }"
+                  >
+                    <social-avatar
+                      v-if="!message.isSystem"
+                      class="chat-avatar"
+                      :src="message.avatarUrl"
+                      :name="message.nickname"
+                      size="45"
+                    ></social-avatar>
+                    <div class="chat-main">
+                      <div class="chat-head">
+                        <span v-if="!message.isSystem" class="who">{{
+                          message.nickname
+                        }}</span>
+                        <time>{{ clock(message.sendTime) }}</time>
+                      </div>
+                      <img
+                        v-if="message.emojiUrl"
+                        class="chat-sticker"
+                        :src="message.emojiUrl"
+                        :alt="message.emoji?.emojiName || '表情'"
+                        loading="lazy"
+                        referrerpolicy="no-referrer"
+                      />
+                      <social-text
+                        v-else
+                        class="what"
+                        :text="message.text"
+                      ></social-text>
+                    </div>
                   </div>
                   <p v-if="!messages.length" class="muted">暂无消息</p>
                 </div>
-                <div class="row">
-                  <input
-                    v-model="store.chatInput"
-                    placeholder="说点什么，回车发送"
-                    @keyup.enter="store.sendChat()"
-                  />
-                  <button class="btn small" @click="store.sendChat()">发送</button>
+                <social-composer
+                  id="fsmChatComposer"
+                  placeholder="说点什么，回车发送"
+                ></social-composer>
+              </div>
+
+              <div class="subpanel">
+                <div class="subhead">
+                  <h3>邀请好友</h3>
+                  <button class="btn tiny ghost" @click="store.loadInviteCandidates()">
+                    读取候选
+                  </button>
                 </div>
+                <p v-if="store.inviteError" class="error-text">{{ store.inviteError }}</p>
+                <p v-if="store.inviteLoading" class="muted">正在读取互关好友…</p>
+                <ul v-if="store.inviteUsers.length" class="member-list">
+                  <li v-for="user in store.inviteUsers" :key="user.uid">
+                    <social-avatar
+                      class="member-avatar"
+                      :src="user.avatar"
+                      :name="user.nickname"
+                      :pendant="user.pendant"
+                      size="36"
+                    ></social-avatar>
+                    <span class="member-name">
+                      {{ user.nickname }}
+                      <span v-if="user.online" class="badge ok">在线</span>
+                      <span v-if="user.inRoom" class="badge warn">在房间</span>
+                      <span v-if="user.reason" class="muted"> · {{ user.reason }}</span>
+                    </span>
+                    <button class="btn tiny" @click="store.inviteUser(user)">邀请</button>
+                  </li>
+                </ul>
               </div>
             </div>
 
@@ -568,5 +630,124 @@ inRoom → leaving → idle
     <script src="/multi_listen_fsm/js/match.js"></script>
     <script src="/multi_listen_fsm/js/panels.js"></script>
     <script src="/multi_listen_fsm/js/app.js"></script>
+    <script type="module">
+      import {
+        DOUDUO_TEXT_EMOJI,
+        EMOJI_TEXT_EMOJI,
+        defineSocialComponents,
+        fetchPendants,
+        normalizeSticker,
+      } from '/social/social-render.js'
+
+      defineSocialComponents()
+      if (window.LTFSM) window.LTFSM.fetchPendants = fetchPendants
+      function initChatComposer() {
+        const chatComposer = document.getElementById('fsmChatComposer')
+        if (!chatComposer || chatComposer._ltChatReady) return
+        chatComposer._ltChatReady = true
+        chatComposer.emojiGroups = [
+          {
+            name: 'emoji',
+            icon: '/social/duoduo/emoji.png',
+            emojis: Object.entries(EMOJI_TEXT_EMOJI).map(([name, url]) => ({
+              emojiName: name,
+              emojiImgUrl: url,
+            })),
+          },
+          {
+            name: '多多西西',
+            icon: '/social/duoduo/dxemoji.png',
+            emojis: Object.entries(DOUDUO_TEXT_EMOJI).map(([name, url]) => ({
+              emojiName: name,
+              emojiImgUrl: url,
+            })),
+          },
+        ]
+        chatComposer.addEventListener('social-submit', async (event) => {
+          const store = window.LTFSM.store
+          const text = event.detail?.text || ''
+          if (!store || !text.trim()) return
+          store.chatInput = text
+          const ok = await store.sendChat()
+          if (ok) chatComposer.value = ''
+        })
+        chatComposer.addEventListener('social-sticker-select', async (event) => {
+          const store = window.LTFSM.store
+          if (!store || !event.detail?.sticker) return
+          await store.sendSticker(event.detail.sticker)
+        })
+        chatComposer.searchUsers = async (keyword) => {
+          const query = String(keyword || '').trim()
+          if (!query) return []
+          try {
+            const res = await window.LTFSM.api.call('/search', {
+              keywords: query,
+              type: 1002,
+              limit: 8,
+            })
+            const result = res?.body?.result || {}
+            return (result.userprofiles || [])
+              .map((user) => ({
+                nickname: user.nickname || '听友',
+                avatarUrl: String(user.avatarUrl || '').replace(
+                  /^http:\/\//i,
+                  'https://',
+                ),
+              }))
+              .filter((user) => user.nickname)
+          } catch (error) {
+            return []
+          }
+        }
+        ;(async () => {
+          try {
+            const res = await window.LTFSM.api.call(
+              '/social/emoji/groups?resourceType=3',
+            )
+            const groups = res?.body?.data?.emojiGroups || []
+            const loaded = []
+            for (const group of groups) {
+              const emojis = []
+              let cursor = ''
+              let more = true
+              while (more) {
+                const detail = await window.LTFSM.api.call(
+                  '/social/emoji/groups/detail/page',
+                  {
+                    emojiGroupId: group.id,
+                    size: 50,
+                    ...(cursor ? { cursor } : {}),
+                  },
+                )
+                const data = detail?.body?.data || {}
+                for (const raw of data.emojis || []) {
+                  const emoji = normalizeSticker(raw)
+                  if (emoji) emojis.push(emoji)
+                }
+                const page = data.page || {}
+                cursor = page.cursor || ''
+                more = page.more === true && !!cursor
+                if (!page.more) more = false
+              }
+              if (!emojis.length) continue
+              const icon = group.tabIconId
+                ? normalizeSticker({ emojiName: group.name, picId: group.tabIconId })?.url
+                : ''
+              loaded.push({
+                name: group.name || '贴纸',
+                icon: icon || '',
+                kind: 'sticker',
+                emojis,
+              })
+            }
+            chatComposer.stickerGroups = loaded
+          } catch (error) {}
+        })()
+      }
+
+      initChatComposer()
+      const chatObserver = new MutationObserver(() => initChatComposer())
+      chatObserver.observe(document.body, { childList: true, subtree: true })
+    </script>
   </body>
 </html>

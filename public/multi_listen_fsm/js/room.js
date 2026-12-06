@@ -325,6 +325,21 @@
           leave: !!user.leave,
         }
       })
+      if (typeof window.LTFSM.fetchPendants === 'function') {
+        try {
+          const pendants = await window.LTFSM.fetchPendants(
+            ctx.members.map(function (member) {
+              return member.uid
+            }),
+          )
+          ctx.members = ctx.members.map(function (member) {
+            return {
+              ...member,
+              pendant: pendants.get(member.uid) || null,
+            }
+          })
+        } catch (error) {}
+      }
       if (Number(data.totalUserNum) > 0) {
         ctx.onlineNums = Number(data.totalUserNum)
       }
@@ -365,8 +380,43 @@
           return only.map(String).indexOf(myUid) >= 0
         })
         .map(function (item, index) {
-          const body = item.imChatRoomMsgBody || {}
-          const serverExt = item.serverExt || {}
+          const body = item.imChatRoomMsgBody || item.msgBody || {}
+          let serverExt = item.serverExt || {}
+          if (typeof serverExt === 'string') {
+            try {
+              serverExt = JSON.parse(serverExt)
+            } catch (error) {
+              serverExt = {}
+            }
+          }
+          let emoji =
+            item.emoji ||
+            item.clientExt?.emoji ||
+            serverExt.emoji ||
+            body.emoji ||
+            null
+          if (typeof emoji === 'string') {
+            try {
+              emoji = JSON.parse(emoji)
+            } catch (error) {
+              emoji = null
+            }
+          }
+          const emojiUrl =
+            emoji && (emoji.emojiAnimUrl || emoji.emojiImgUrl)
+              ? String(emoji.emojiAnimUrl || emoji.emojiImgUrl).replace(
+                  /^http:\/\//i,
+                  'https://',
+                )
+              : ''
+          const avatarUrl = String(
+            item.avatarUrl || serverExt.avatarUrl || '',
+          ).replace(/^http:\/\//i, 'https://')
+          const sendUid = item.sendUid || serverExt.userId || 0
+          const isSystem =
+            Number(item.msgType) === 1 ||
+            item.isSystem === true ||
+            !sendUid
           return {
             id: String(
               serverExt.msgId ||
@@ -374,14 +424,25 @@
                 item.sendTime ||
                 'idx-' + index,
             ),
-            sendUid: item.sendUid || serverExt.userId || 0,
-            nickname: item.nickname || serverExt.nickname || '听友',
-            text: body.mainStateText || body.text || '',
+            sendUid: sendUid,
+            nickname:
+              item.nickname || serverExt.nickname || (isSystem ? '系统' : '听友'),
+            text:
+              body.mainStateText ||
+              body.text ||
+              body.msg ||
+              item.text ||
+              item.mainStateText ||
+              '',
+            avatarUrl: avatarUrl,
+            emoji: emoji,
+            emojiUrl: emojiUrl,
+            isSystem: isSystem,
             sendTime: Number(item.sendTime) || 0,
           }
         })
         .filter(function (message) {
-          return !!message.text
+          return !!(message.text || message.emojiUrl)
         })
         .sort(function (a, b) {
           return a.sendTime - b.sendTime
@@ -412,7 +473,7 @@
           '发送失败: ' + (result.body.msg || result.body.message || '未知错误'),
           'error',
         )
-        return
+        return false
       }
       ctx.chatInput = ''
       setMessage('消息已发送')
@@ -422,11 +483,131 @@
       setTimeout(function () {
         if (ctx.roomId) refreshChat(ctx)
       }, 1500)
+      return true
     } catch (error) {
       setMessage('发送异常: ' + (error && error.message), 'error')
+      return false
     }
   }
 
+
+  async function sendSticker(ctx, sticker) {
+    if (!sticker || !ctx.chatRoomId || ctx.chatSending) return false
+    const emoji = {
+      emojiId: sticker.emojiId,
+      emojiGroupId: sticker.emojiGroupId,
+      emojiName: sticker.name || '表情',
+      emojiImgUrl: sticker.url,
+      width: sticker.width || 300,
+      height: sticker.height || 300,
+      format: sticker.format || 'jpg',
+    }
+    ctx.chatSending = true
+    try {
+      const result = await api.call('/listentogether/multi/chat/send', {
+        roomId: ctx.roomId,
+        chatRoomId: ctx.chatRoomId,
+        text: `[${emoji.emojiName}]`,
+        emoji,
+      })
+      if (!result.ok || result.body.code !== 200) {
+        setMessage('表情发送失败: ' + (result.body.msg || result.body.message || '未知错误'), 'error')
+        return false
+      }
+      setMessage('表情已发送')
+      setTimeout(function () {
+        if (ctx.roomId) refreshChat(ctx)
+      }, 400)
+      return true
+    } catch (error) {
+      setMessage('表情发送异常: ' + (error && error.message), 'error')
+      return false
+    } finally {
+      ctx.chatSending = false
+    }
+  }
+
+  async function loadInviteCandidates(ctx) {
+    if (!ctx.roomId || ctx.inviteLoading) return
+    ctx.inviteLoading = true
+    ctx.inviteError = ''
+    try {
+      const result = await api.call('/listentogether/mutual/follows/get/v2', {
+        roomId: ctx.roomId,
+        songId: (ctx.playSong && ctx.playSong.songId) || '',
+      })
+      if (!result.ok) {
+        ctx.inviteError =
+          '读取邀请候选失败: ' +
+          (result.body.msg || result.body.message || '未知错误')
+        return
+      }
+      const data = result.body.data || {}
+      const seen = new Set()
+      const users = []
+      for (const entry of asArray(data.mutualFollowLists)) {
+        const user = entry.userInfo || entry.user || entry
+        const uid = String(user.userId || entry.userId || '')
+        if (!uid || seen.has(uid)) continue
+        seen.add(uid)
+        users.push({
+          uid,
+          nickname: user.nickname || entry.nickname || `UID ${uid}`,
+          avatar: String(user.avatarUrl || entry.avatarUrl || '').replace(
+            /^http:\/\//i,
+            'https://',
+          ),
+          online: entry.online === true || user.online === true,
+          inRoom: entry.inRoom === true || user.inRoom === true,
+          reason: Array.isArray(entry.recommendReasons)
+            ? entry.recommendReasons.filter((x) => x && x !== '在线' && x !== '离线').join(' · ')
+            : entry.description || '',
+        })
+      }
+      ctx.inviteUsers = users.sort((a, b) => Number(b.online) - Number(a.online))
+      if (typeof window.LTFSM.fetchPendants === 'function') {
+        try {
+          const pendants = await window.LTFSM.fetchPendants(
+            users.map(function (user) {
+              return user.uid
+            }),
+          )
+          ctx.inviteUsers = ctx.inviteUsers.map(function (user) {
+            return {
+              ...user,
+              pendant: pendants.get(user.uid) || null,
+            }
+          })
+        } catch (error) {}
+      }
+      if (!users.length) ctx.inviteError = '没有可邀请的互关好友'
+    } catch (error) {
+      ctx.inviteError = '读取邀请候选异常: ' + (error && error.message)
+    } finally {
+      ctx.inviteLoading = false
+    }
+  }
+
+  async function inviteUser(ctx, user) {
+    if (!ctx.roomId || !user || !user.uid) return
+    try {
+      const result = await api.call('/listentogether/multi/invite', {
+        roomId: ctx.roomId,
+        invitedUids: String(user.uid),
+      })
+      if (!result.ok || result.body.code !== 200) {
+        setMessage(
+          '邀请失败: ' +
+            (result.body.msg || result.body.message || '未知错误'),
+          'error',
+        )
+        return
+      }
+      setMessage(`已邀请 ${user.nickname}`)
+    } catch (error) {
+      setMessage('邀请异常: ' + (error && error.message), 'error')
+    }
+  }
 
   async function operateSong(ctx, operate, row) {
     if (ctx.phase !== 'inRoom' || !ctx.roomId) return
@@ -586,6 +767,9 @@
     refreshMembers,
     refreshChat,
     sendChat,
+    sendSticker,
+    loadInviteCandidates,
+    inviteUser,
     operateSong,
     loadMemberInfo,
     loadRecord,

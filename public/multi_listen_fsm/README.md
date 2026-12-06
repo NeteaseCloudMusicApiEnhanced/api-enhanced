@@ -27,6 +27,17 @@ pnpm start
 https://st.music.163.com/listen-together/multishare/?roomId=<roomId>&inviterUid=<uid>
 ```
 
+## 社交组件
+
+房间面板底部有一个「社交组件」区块，直接使用共享的
+`/social/social-render.js`：
+
+- `<social-comment>` 渲染单条评论；
+- `<social-sticker>` 渲染单个文字表情；
+- 评论头像通过 `/pendant/app/user/batch/get` 批量叠加头像框；
+- `[爱心]` 等旧内置表情在没有图片资源时回退为 Unicode；
+- 独立页面 `/social_demo/` 提供完整评论列表、表情预览和输入框。
+
 ## 状态机
 
 | 状态 | 含义 | 主要事件 → 目标 |

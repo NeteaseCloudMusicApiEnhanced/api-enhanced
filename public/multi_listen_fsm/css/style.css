@@ -96,9 +96,20 @@ input[type="checkbox"]{width:auto;padding:0}
 .song-main .muted{font-size:10px}
 .idx{width:16px;color:var(--muted);font-size:10px;text-align:right}
 .member-name{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chat-row{display:flex;gap:5px;font-size:11px}
-.chat-row .who{color:var(--accent)}
-.chat-row .what{min-width:0;flex:1;word-break:break-word}
+.member-avatar{width:36px;height:36px;--social-avatar-size:36px}
+.chat-row{display:flex;align-items:flex-start;gap:6px;font-size:11px}
+.chat-avatar{width:45px;height:45px;--social-avatar-size:45px;--colorBlack12:transparent;--social-avatar-fallback-bg:transparent;flex:0 0 auto}
+.chat-avatar--fallback{display:grid;place-items:center;color:var(--muted);font-size:9px}
+.chat-main{display:flex;min-width:0;flex:1;flex-direction:column;gap:3px}
+.chat-head{display:flex;align-items:baseline;gap:6px;min-width:0}
+.chat-head .who{overflow:hidden;color:var(--accent);text-overflow:ellipsis;white-space:nowrap}
+.chat-head time{margin-left:auto;color:var(--muted);font-family:ui-monospace,monospace;font-size:9px;white-space:nowrap}
+.chat-sticker{width:120px;height:120px;flex:0 0 auto;object-fit:contain}
+.chat-row .what{min-width:0;word-break:break-word}
+.chat-row.is-system{justify-content:center;color:var(--muted);text-align:center}
+.chat-row.is-system .chat-main{flex:0 1 auto}
+.chat-row.is-system .chat-head{justify-content:center}
+.chat-row.is-system .chat-head time{margin-left:0}
 .json{max-height:220px}
 .api-row{margin-top:4px;border:1px solid var(--line)}
 .api-row.failed{border-color:var(--danger)}

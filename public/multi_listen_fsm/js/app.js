@@ -338,6 +338,15 @@
   store.sendChat = function () {
     return app.sendChat(store)
   }
+  store.sendSticker = function (sticker) {
+    return app.sendSticker(store, sticker)
+  }
+  store.loadInviteCandidates = function () {
+    return app.loadInviteCandidates(store)
+  }
+  store.inviteUser = function (user) {
+    return app.inviteUser(store, user)
+  }
   store.toggleNim = function () {
     return app.setNimEnabled(store, store.useNim)
   }
