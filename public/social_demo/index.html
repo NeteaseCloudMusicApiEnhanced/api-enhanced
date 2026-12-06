@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>网易云社交 · 评论与表情 Demo</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f131a;
+        --panel: rgba(255, 255, 255, 0.045);
+        --line: rgba(255, 255, 255, 0.1);
+        --text: #e9edf6;
+        --muted: #93a0b8;
+        --accent: #ff5a7a;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        padding-bottom: env(safe-area-inset-bottom);
+        background:
+          radial-gradient(900px 500px at 75% -10%, rgba(255, 90, 122, .12), transparent 65%),
+          var(--bg);
+        color: var(--text);
+        font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      a { color: var(--accent); }
+      .page { max-width: 860px; margin: 0 auto; padding: 22px 16px calc(90px + env(safe-area-inset-bottom)); }
+      .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+      h1 { margin: 0; font-size: 20px; }
+      .sub { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+      .card {
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--panel);
+      }
+      .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      input {
+        min-height: 34px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        outline: none;
+        background: rgba(255, 255, 255, .05);
+        color: var(--text);
+        font: inherit;
+      }
+      input:focus { border-color: var(--accent); }
+      .share-link { flex: 1; min-width: 220px; }
+      .reply-banner {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 10px 0 6px;
+        padding: 7px 10px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: rgba(255, 90, 122, .08);
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .reply-banner[hidden] { display: none; }
+      .reply-banner button {
+        margin-left: auto;
+        min-height: 24px;
+        padding: 0 9px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: transparent;
+        color: var(--muted);
+        cursor: pointer;
+      }
+      select {
+        min-height: 34px;
+        padding: 0 8px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: rgba(255, 255, 255, .05);
+        color: var(--text);
+        font: inherit;
+      }
+      .btn {
+        min-height: 34px;
+        padding: 0 13px;
+        border: 0;
+        border-radius: 999px;
+        background: var(--accent);
+        color: #fff;
+        font: inherit;
+        cursor: pointer;
+      }
+      .btn.ghost { border: 1px solid var(--line); background: transparent; color: var(--muted); }
+      .sort-btn.is-active {
+        border-color: var(--accent);
+        background: rgba(255, 90, 122, .14);
+        color: var(--text);
+      }
+      .load-more-row {
+        display: flex;
+        justify-content: center;
+        padding: 16px 0 4px;
+      }
+      .load-more-row .btn { min-width: 140px; }
+      #load-sentinel { height: 1px; }
+      .status { min-height: 18px; margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+      .status.error { color: #ff8b8b; }
+      .comment-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+      .comment-thread { display: flex; flex-direction: column; gap: 5px; }
+      .comment-thread__replies {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin-left: 42px;
+      }
+      .comment-thread__replies[hidden] { display: none; }
+      .comment-thread__children {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        margin-left: 18px;
+        padding-left: 8px;
+        border-left: 1px solid var(--line);
+      }
+      .comment-thread__children:empty { display: none; }
+      .reply-toggle {
+        align-self: flex-start;
+        margin-left: 44px;
+        padding: 2px 7px;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--muted);
+        font-size: 11.5px;
+        cursor: pointer;
+      }
+      .reply-toggle:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
+      .composer-wrap {
+        position: sticky;
+        bottom: 0;
+        z-index: 10;
+        margin-top: 18px;
+        padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: rgba(15, 19, 26, .94);
+        backdrop-filter: blur(16px);
+      }
+      .composer-wrap social-composer {
+        --social-bg: rgba(255, 255, 255, .06);
+        --social-line: var(--line);
+        --social-accent: var(--accent);
+      }
+      .count-line { display: flex; justify-content: space-between; color: var(--muted); font-size: 11.5px; margin-bottom: 8px; }
+      @media (max-width: 560px) {
+        .page { padding: 14px 12px calc(100px + env(safe-area-inset-bottom)); }
+        .head { flex-direction: column; }
+        h1 { font-size: 18px; }
+        .card { padding: 11px; }
+        .row { gap: 6px; }
+        .share-link { min-width: 100%; }
+        .row .btn { min-height: 36px; }
+        input, select { min-height: 36px; }
+        .comment-list { gap: 6px; }
+        .reply-toggle { margin-left: 36px; }
+        .comment-thread__replies { margin-left: 30px; }
+        .comment-thread__children { margin-left: 12px; }
+        .load-more-row { padding-bottom: env(safe-area-inset-bottom); }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="head">
+        <div>
+          <h1>社交板块 · 评论与表情</h1>
+          <p class="sub">原生 ES Module + Web Component；文字表情与一起听表情互通，输入框不含贴纸。</p>
+        </div>
+      </header>
+
+      <section class="card">
+        <div class="row">
+          <label for="resource-type">类型</label>
+          <select id="resource-type">
+            <option value="0">歌曲</option>
+            <option value="1">MV</option>
+            <option value="2">歌单</option>
+            <option value="3">专辑</option>
+            <option value="4">电台节目</option>
+            <option value="5">视频</option>
+            <option value="6">动态</option>
+            <option value="7">电台</option>
+          </select>
+          <label for="song-id">资源 ID</label>
+          <input id="song-id" value="186016" inputmode="numeric" />
+          <button id="load-comments" class="btn" type="button">读取评论</button>
+          <label for="pendant-platform">头像框</label>
+          <select id="pendant-platform">
+            <option value="pc">PC / Web</option>
+            <option value="android">Android</option>
+            <option value="ios">iOS</option>
+          </select>
+          <span id="comment-count" class="status" style="margin:0"></span>
+        </div>
+        <div class="row" style="margin-top: 10px">
+          <span>排序</span>
+          <button class="btn ghost sort-btn is-active" type="button" data-sort="2">热度</button>
+          <button class="btn ghost sort-btn" type="button" data-sort="3">时间</button>
+        </div>
+        <div class="row" style="margin-top: 10px">
+          <label for="share-link">分享链接</label>
+          <input
+            id="share-link"
+            class="share-link"
+            placeholder="粘贴网易云歌曲 / 专辑 / 歌单 / MV / 视频 / 节目 / 动态链接"
+          />
+          <button id="parse-share" class="btn ghost" type="button">识别并读取</button>
+        </div>
+        <p id="status" class="status"></p>
+      </section>
+
+      <section id="comments" class="comment-list" aria-live="polite"></section>
+      <div class="load-more-row">
+        <button id="load-more" class="btn" type="button" hidden>加载更多</button>
+      </div>
+      <div id="load-sentinel" aria-hidden="true"></div>
+
+      <div class="composer-wrap">
+        <div class="count-line">
+          <span>评论输入框 · 支持 [表情名] / @ 用户</span>
+          <span>Ctrl+Enter 发送</span>
+        </div>
+        <div id="reply-banner" class="reply-banner" hidden>
+          <span id="reply-banner-text"></span>
+          <button id="cancel-reply" type="button">取消回复</button>
+        </div>
+        <social-composer id="composer" preview placeholder="写条评论…"></social-composer>
+      </div>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
