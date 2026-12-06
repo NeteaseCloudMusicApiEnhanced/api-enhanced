@@ -57,7 +57,7 @@ jobs:
         env:
           OPENCODE_API_KEY: ${{ steps.cfg.outputs.opencode_api_key }}
           GITHUB_TOKEN: ${{ steps.token.outputs.token }}
-          OPENCODE_PERMISSION: '{"permission":{"*":"allow","question":"deny"}}'
+          OPENCODE_PERMISSION: '{"*":"allow","external_directory":"allow","question":"deny"}'
         with:
           model: opencode/deepseek-v4.1-flash-free
           use_github_token: true
