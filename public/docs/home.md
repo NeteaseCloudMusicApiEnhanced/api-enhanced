@@ -1877,6 +1877,10 @@ tags: 歌单标签
 
 `type`: 数字 , 资源类型 , 对应歌曲 , mv, 专辑 , 歌单 , 电台, 视频对应以下类型
 
+**可选参数 :**
+
+`checkToken` / `token` : 易盾反作弊 token。不传时服务端自动获取；需要复现 Web 请求或排查风控时可显式传入。
+
 ```
 0: 歌曲
 
@@ -1900,6 +1904,8 @@ tags: 歌单标签
 **调用例子 :** `/comment/like?id=29178366&cid=12840183&t=1&type=0` 对应给 [https://music.163.com/#/song?id=29178366](https://music.163.com/#/song?id=29178366) 最热门的评论点赞
 
 注意： 动态点赞不需要传入 id 参数，需要传入动态的 `threadId` 参数,如：`/comment/like?type=6&cid=1419532712&threadId=A_EV_2_6559519868_32953014&t=0`， `threadId` 可通过 `/event`，`/user/event` 接口获取
+
+> 点赞请求必须带 `checkToken` 和 `token`，且登录态、设备指纹、IP 都会被风控校验。返回 `250` 且提示「设备存在安全风险」时，优先检查设备/账号风控，不是缺少参数。
 
 ### 抱一抱评论
 
@@ -1946,6 +1952,8 @@ tags: 歌单标签
 ### 发送/删除评论
 
 说明 : 调用此接口,可发送评论或者删除评论
+
+> 当前服务端同时提供 `/comment/add`、`/comment/reply`、`/comment/delete`：发送和回复会自动获取易盾 `checkToken` + `token`；删除只允许删自己的评论。返回 `250` 设备风险时，优先检查登录态、设备指纹和 IP。
 
 **接口地址 :** `/comment`
 
@@ -4100,6 +4108,14 @@ SSE 的 `connected` 事件会附带本次选中的 `linkHost`，方便在 demo /
 
 > **⚠️ 写读延迟**：建议发送成功后 200ms / 800ms / 2000ms 各补拉一次，直到本地出现该消息。前端可先做**乐观插入**。
 
+**请求字段 :**
+
+- `roomId` / `chatRoomId` : 房间 id / 聊天室 id
+- `text` : 文本内容；表情消息可传 `[表情名]` 作为兜底文本
+- `emoji` : 仅表情消息需要，结构为 `{ emojiId, emojiGroupId, emojiName, emojiImgUrl, width, height, format }`
+
+> 表情消息最终写入 `clientExt.emoji`；`emojiImgUrl` 建议转 HTTPS，避免 HTTPS 页面混合内容。
+
 #### 11. 多人一起听 - 获取全量待播队列
 
 说明 : `heartbeat` / `status/get` 返回的 `nextSongs` 只是前 4 首预览。如果需要展示完整的待播列表，必须调用此接口。
@@ -4651,6 +4667,48 @@ SSE 的 `connected` 事件会附带本次选中的 `linkHost`，方便在 demo /
 ```
 
 > 和 `/comment/expression/list` 一样，`picId` 必须按字符串使用，避免大整数被 JavaScript 舍入。
+
+#### 27. 社交 - 用户头像框批量查询
+
+说明 : 按用户 id 批量查询当前佩戴的头像框/挂件。
+
+**接口地址 :** `/pendant/app/user/batch/get`
+
+**必选参数 :**
+
+- `userIds` : 逗号分隔的用户 id，一次建议最多 100 个
+
+**返回关键字段 :**
+
+```js
+{
+  data: {
+    '441738373': {
+      id, name,
+      image,                 // 通用静态 PNG 兜底
+      imagePCUrl,            // Web/PC 动图 WebP
+      loopImagePCUrl,        // PC 循环动效，可为空
+      imageAndroid, imageIos
+    }
+  }
+}
+```
+
+> `data` 以 uid 为 key，只包含有框用户。Web 端优先使用 `imagePCUrl || image`；头像框层需要 `pointer-events:none`。
+
+#### 28. 社交 - 评论表情分组
+
+**分组列表接口 :** `/social/emoji/bff/home/groups?scene=comment`
+
+**分组详情接口 :** `/social/emoji/bff/home/detail?groupId=925002&type=0&scene=comment`
+
+`scene` 评论场景传 `comment`。分组列表返回：
+
+```text
+小黄脸表情 / 云朵表情 / 黑胶VIP表情 / 光遇 / 歌名歌词 / 蛋仔派对
+```
+
+分组详情返回 `data.emojis[]`，字段同样是 `emojiName`、`picId`、`format`、`width`、`height`。
 
 ### 分享链接解析
 
