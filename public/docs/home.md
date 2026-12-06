@@ -4102,6 +4102,8 @@ SSE 的 `connected` 事件会附带本次选中的 `linkHost`，方便在 demo /
 
 **关键字段：** `records[].onlyCanSeeUserIds` 非空且不包含自己 uid 的消息应直接过滤掉，不要渲染。`interactType=2` 代表顶歌，`interactType=5` 代表红心。
 
+> 渲染正文优先使用 `imChatRoomMsgBody.text`。`mainStateText` 在部分系统/互动消息里会用占位符替换歌名或用户名（例如把歌名显示成用户名），不能作为首选；`emoji` 消息再单独用 `clientExt.emoji` / `emoji` 展示图片。
+
 #### 10. 多人一起听 - 发送聊天消息
 
 **接口地址 :** `/listentogether/multi/chat/send`

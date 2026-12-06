@@ -428,8 +428,8 @@
             nickname:
               item.nickname || serverExt.nickname || (isSystem ? '系统' : '听友'),
             text:
-              body.mainStateText ||
               body.text ||
+              body.mainStateText ||
               body.msg ||
               item.text ||
               item.mainStateText ||
