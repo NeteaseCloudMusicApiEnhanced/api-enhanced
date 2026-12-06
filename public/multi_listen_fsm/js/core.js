@@ -794,9 +794,10 @@
     if (ctx._followActive) {
       const target = Math.max(0.5, Math.min(2, 1 - drift / 1500))
       const current = Number(audio.playbackRate) || 1
-      let rate = Math.round((current + (target - current) * 0.3) * 100) / 100
+      const step = Math.max(-0.03, Math.min(0.03, target - current))
+      let rate = Math.round((current + step) * 100) / 100
       if (Math.abs(rate - 1) < 0.02) rate = 1
-      if (Math.abs(rate - current) < 0.01) rate = current
+      if (Math.abs(rate - current) < 0.005) rate = current
       audio.playbackRate = rate
       ctx.audioRate = rate
       const now = Date.now()
