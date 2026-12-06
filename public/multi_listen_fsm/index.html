@@ -630,14 +630,15 @@ inRoom → leaving → idle
     <script src="/multi_listen_fsm/js/match.js"></script>
     <script src="/multi_listen_fsm/js/panels.js"></script>
     <script src="/multi_listen_fsm/js/app.js"></script>
-    <script type="module">
-      import {
+    <script src="/social/social-browser.js"></script>
+    <script>
+      const {
         DOUDUO_TEXT_EMOJI,
         EMOJI_TEXT_EMOJI,
         defineSocialComponents,
         fetchPendants,
         normalizeSticker,
-      } from '/social/social-render.js'
+      } = window.SocialUI
 
       defineSocialComponents()
       if (window.LTFSM) window.LTFSM.fetchPendants = fetchPendants

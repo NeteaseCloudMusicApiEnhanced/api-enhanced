@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "nodemon app.js",
     "start": "node app.js",
-    "test": "mocha -r intelli-espower-loader -t 60000 server.test.js main.test.js test/match-events.test.js test/listentogether-multi.test.js test/listentogether-emoji.test.js test/pendant.test.js test/social-emoji-groups.test.js --exit",
+    "test": "mocha -r intelli-espower-loader -t 60000 server.test.js main.test.js test/match-events.test.js test/listentogether-multi.test.js test/listentogether-fsm.test.js test/listentogether-emoji.test.js test/pendant.test.js test/social-emoji-groups.test.js --exit",
     "lint": "eslint \"**/*.{js,ts}\"",
     "lint-fix": "eslint --fix \"**/*.{js,ts}\"",
     "prepare": "husky install",
@@ -13,7 +13,8 @@
     "docs:check": "node scripts/format-docs.js --check",
     "pkgwin": "node scripts/build-pkg.js . -t node22-win-x64 -C GZip -o precompiled/app --no-bytecode --public-packages \"*\" --public",
     "pkglinux": "node scripts/build-pkg.js . -t node22-linux-x64 -C GZip -o precompiled/app --no-bytecode --public-packages \"*\" --public",
-    "pkgmacos": "node scripts/build-pkg.js . -t node22-macos-x64 -C GZip -o precompiled/app --no-bytecode --public-packages \"*\" --public"
+    "pkgmacos": "node scripts/build-pkg.js . -t node22-macos-x64 -C GZip -o precompiled/app --no-bytecode --public-packages \"*\" --public",
+    "social:build": "node scripts/build-social-browser.js"
   },
   "bin": "./app.js",
   "pkg": {

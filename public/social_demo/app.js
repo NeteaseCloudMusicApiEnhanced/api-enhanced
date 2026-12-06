@@ -1,12 +1,16 @@
-import {
+const {
   defineSocialComponents,
   DOUDUO_TEXT_EMOJI,
   EMOJI_TEXT_EMOJI,
   fetchPendants,
   normalizeComment,
   normalizeSticker,
-} from '../social/social-render.js'
-import { copyText } from '../social/clipboard.js'
+  copyText,
+} = window.SocialUI || {}
+
+if (!window.SocialUI) {
+  throw new Error('social-browser.js 未加载')
+}
 
 defineSocialComponents()
 

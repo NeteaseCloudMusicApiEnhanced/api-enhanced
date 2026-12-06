@@ -1,6 +1,6 @@
 # 社交评论 / 表情 Demo
 
-一个原生 ES Module + Web Component 的评论页，复用 `public/social/social-render.js`。
+一个原生 Web Component 的评论页，复用 `public/social/social-browser.js`。
 
 ## 组件
 
