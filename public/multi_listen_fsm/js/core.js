@@ -745,9 +745,7 @@
     const abs = Math.abs(drift)
     // 用滞回避免在阈值附近 1x / 倍速来回跳：>0.5s 才开始，
     // 已经在校正时直到 <0.15s 才停。
-    const FOLLOW_START_MS = 300
-    const FOLLOW_STOP_MS = 120
-    if (abs > 1000) {
+    if (abs > 10000) {
       // 偏差太大，直接 seek；同一个 song 的重复硬 seek 加冷却，避免
       // currentTime/timeupdate 之间互相触发。
       const songKey = String((ctx.playSong && ctx.playSong.songId) || '')
@@ -784,54 +782,10 @@
       return
     }
 
-    const wasActive = !!ctx._followActive
-    if (!wasActive && abs > FOLLOW_START_MS) {
-      ctx._followActive = true
-    } else if (wasActive && abs < FOLLOW_STOP_MS) {
-      ctx._followActive = false
-    }
-
-    if (ctx._followActive) {
-      const target = Math.max(0.5, Math.min(2, 1 - drift / 1500))
-      const current = Number(audio.playbackRate) || 1
-      const step = Math.max(-0.03, Math.min(0.03, target - current))
-      let rate = Math.round((current + step) * 100) / 100
-      if (Math.abs(rate - 1) < 0.02) rate = 1
-      if (Math.abs(rate - current) < 0.005) rate = current
-      audio.playbackRate = rate
-      ctx.audioRate = rate
-      const now = Date.now()
-      const lastRate = Number(ctx._lastFollowRate || 1)
-      if (
-        !wasActive ||
-        (Math.abs(rate - lastRate) >= 0.01 &&
-          (!ctx._followLogAt || now - ctx._followLogAt >= 3000))
-      ) {
-        ctx._lastFollowRate = rate
-        ctx._followLogAt = now
-        log(
-          'info',
-          '自动跟随: 偏差 ' +
-            (drift / 1000).toFixed(1) +
-            's，' +
-            (wasActive ? '倍速 ' : '开始变速 ') +
-            rate.toFixed(3),
-        )
-      }
-    } else {
-      if (audio.playbackRate !== 1 || ctx.audioRate !== 1) {
-        log(
-          'info',
-          '自动跟随: 偏差 ' +
-            (drift / 1000).toFixed(1) +
-            's，恢复 1x',
-        )
-        ctx._lastFollowRate = 1
-        ctx._followLogAt = Date.now()
-      }
-      if (audio.playbackRate !== 1) audio.playbackRate = 1
-      ctx.audioRate = 1
-    }
+    // 官方客户端允许十几秒误差；小偏差不改倍速，只在超过 10s 时硬 seek。
+    ctx._followActive = false
+    if (audio.playbackRate !== 1) audio.playbackRate = 1
+    ctx.audioRate = 1
   }
 
   function clearSongEnd(ctx) {
