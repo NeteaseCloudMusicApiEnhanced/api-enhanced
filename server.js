@@ -1,5 +1,6 @@
 require('dotenv').config()
 const fs = require('fs')
+const os = require('os')
 const path = require('path')
 const express = require('express')
 const request = require('./util/request')
@@ -96,7 +97,7 @@ const VERSION_CHECK_TIMEOUT_MS = 5000
 const DEFAULT_NPM_REGISTRY = 'https://registry.npmjs.org'
 
 /**
- * Compare two numeric semver strings (major.minor.patch).
+ * Compare two SemVer 2.0.0 version strings (major.minor.patch[-prerelease][+build]).
  * Returns -1 if current < latest, 0 if equal or unparseable, 1 if current > latest.
  *
  * @param {string} current
@@ -108,11 +109,13 @@ function compareSemver(current, latest) {
     const match = String(v || '')
       .trim()
       .replace(/^v/i, '')
-      .match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/)
+      .match(
+        /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?$/,
+      )
     if (!match) return null
     return {
       nums: [Number(match[1]), Number(match[2]), Number(match[3])],
-      prerelease: match[4] || '',
+      prerelease: match[4] ? match[4].split('.') : [],
     }
   }
   const a = parse(current)
@@ -123,26 +126,241 @@ function compareSemver(current, latest) {
       return a.nums[i] < b.nums[i] ? -1 : 1
     }
   }
-  if (a.prerelease && !b.prerelease) return -1
-  if (!a.prerelease && b.prerelease) return 1
-  if (a.prerelease !== b.prerelease) {
-    return a.prerelease < b.prerelease ? -1 : 1
+  const aPre = a.prerelease
+  const bPre = b.prerelease
+  if (aPre.length > 0 && bPre.length === 0) return -1
+  if (aPre.length === 0 && bPre.length > 0) return 1
+  const minLen = Math.min(aPre.length, bPre.length)
+  for (let i = 0; i < minLen; i += 1) {
+    const idA = aPre[i]
+    const idB = bPre[i]
+    if (idA === idB) continue
+    const isNumA = /^\d+$/.test(idA)
+    const isNumB = /^\d+$/.test(idB)
+    if (isNumA && isNumB) {
+      const numA = Number(idA)
+      const numB = Number(idB)
+      if (numA !== numB) {
+        return numA < numB ? -1 : 1
+      }
+      continue
+    }
+    if (isNumA !== isNumB) {
+      return isNumA ? -1 : 1
+    }
+    return idA < idB ? -1 : 1
+  }
+  if (aPre.length !== bPre.length) {
+    return aPre.length < bPre.length ? -1 : 1
   }
   return 0
 }
 
 /**
- * Resolve the npm registry base URL for version checks.
+ * Validate and normalize an npm registry URL (http/https only, without trailing slashes).
  *
+ * @param {unknown} value
+ * @returns {string | null}
+ */
+function normalizeRegistryUrl(value) {
+  if (typeof value !== 'string') return null
+  let candidate = value.trim()
+  if (!candidate) return null
+  if (
+    (candidate.startsWith('"') && candidate.endsWith('"')) ||
+    (candidate.startsWith("'") && candidate.endsWith("'"))
+  ) {
+    candidate = candidate.slice(1, -1).trim()
+  }
+  if (!candidate) return null
+  try {
+    const parsed = new URL(candidate)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null
+    }
+    if (!parsed.hostname) return null
+  } catch {
+    return null
+  }
+  return candidate.replace(/\/+$/, '')
+}
+
+/**
+ * Extract the top-level `registry=` value from `.npmrc` file contents.
+ * Ignores comments, scoped entries (e.g. `@scope:registry=`), and invalid URLs.
+ *
+ * @param {string} content
+ * @returns {string | null}
+ */
+function parseRegistryFromNpmrc(content) {
+  if (typeof content !== 'string' || !content) return null
+  let resolved = null
+  const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/)
+  for (const rawLine of lines) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#') || line.startsWith(';')) {
+      continue
+    }
+    const eqIdx = line.indexOf('=')
+    if (eqIdx === -1) continue
+    const key = line.slice(0, eqIdx).trim()
+    if (key !== 'registry') continue
+    let rawVal = line.slice(eqIdx + 1).trim()
+    const quotedMatch = rawVal.match(/^(['"])(.*?)\1(?:\s*[#;].*)?$/)
+    if (quotedMatch) {
+      rawVal = quotedMatch[2]
+    } else {
+      rawVal = rawVal.replace(/\s+[#;].*$/, '').trim()
+    }
+    const normalized = normalizeRegistryUrl(rawVal)
+    if (normalized) {
+      resolved = normalized
+    }
+  }
+  return resolved
+}
+
+/**
+ * Build candidate `.npmrc` paths in npm precedence order (project -> user -> global).
+ *
+ * @param {{
+ *   env: NodeJS.ProcessEnv,
+ *   cwd?: string,
+ *   homeDir?: string,
+ *   globalNpmrcPaths?: string[],
+ *   platform?: string,
+ * }} opts
+ * @returns {string[]}
+ */
+function getDefaultNpmrcPaths(opts) {
+  const { env, platform = process.platform } = opts
+  const candidates = []
+
+  const cwd = opts.cwd !== undefined ? opts.cwd : process.cwd()
+  if (cwd) {
+    candidates.push(path.join(cwd, '.npmrc'))
+  }
+  if (opts.cwd === undefined) {
+    candidates.push(path.join(__dirname, '.npmrc'))
+  }
+
+  const userConfig = (
+    env.NPM_CONFIG_USERCONFIG ||
+    env.npm_config_userconfig ||
+    ''
+  ).trim()
+  if (userConfig) {
+    candidates.push(userConfig)
+  } else {
+    let homeDir = opts.homeDir
+    if (homeDir === undefined) {
+      try {
+        homeDir = os.homedir()
+      } catch {
+        homeDir = ''
+      }
+    }
+    if (homeDir) {
+      candidates.push(path.join(homeDir, '.npmrc'))
+    }
+  }
+
+  if (Array.isArray(opts.globalNpmrcPaths)) {
+    candidates.push(...opts.globalNpmrcPaths)
+  } else {
+    const globalConfig = (
+      env.NPM_CONFIG_GLOBALCONFIG ||
+      env.npm_config_globalconfig ||
+      ''
+    ).trim()
+    if (globalConfig) {
+      candidates.push(globalConfig)
+    }
+    const prefix = (env.NPM_CONFIG_PREFIX || env.npm_config_prefix || '').trim()
+    if (prefix) {
+      candidates.push(path.join(prefix, 'etc', 'npmrc'))
+    }
+    if (platform === 'win32') {
+      if (env.APPDATA) {
+        candidates.push(path.join(env.APPDATA, 'npm', 'etc', 'npmrc'))
+      }
+      candidates.push(
+        path.join(
+          path.dirname(process.execPath),
+          'node_modules',
+          'npm',
+          'npmrc',
+        ),
+      )
+    } else {
+      candidates.push(
+        path.join(path.dirname(path.dirname(process.execPath)), 'etc', 'npmrc'),
+      )
+      candidates.push('/etc/npmrc')
+    }
+  }
+
+  const seen = new Set()
+  const uniquePaths = []
+  for (const candidate of candidates) {
+    if (!candidate || typeof candidate !== 'string') continue
+    const resolvedPath = path.resolve(candidate)
+    if (!seen.has(resolvedPath)) {
+      seen.add(resolvedPath)
+      uniquePaths.push(resolvedPath)
+    }
+  }
+  return uniquePaths
+}
+
+/**
+ * Resolve the npm registry base URL for version checks.
+ * Precedence: env (`NPM_CONFIG_REGISTRY` / `npm_config_registry`) ->
+ * project `.npmrc` -> user `~/.npmrc` -> global/system `npmrc` -> default npmjs.
+ *
+ * @param {{
+ *   env?: NodeJS.ProcessEnv,
+ *   npmrcPaths?: string[],
+ *   cwd?: string,
+ *   homeDir?: string,
+ *   globalNpmrcPaths?: string[],
+ *   platform?: string,
+ * }} [options]
  * @returns {string}
  */
-function resolveNpmRegistry() {
-  const raw = (
-    process.env.NPM_CONFIG_REGISTRY ||
-    process.env.npm_config_registry ||
-    DEFAULT_NPM_REGISTRY
-  ).trim()
-  return (raw || DEFAULT_NPM_REGISTRY).replace(/\/+$/, '')
+function resolveNpmRegistry(options = {}) {
+  const env = options.env || process.env
+  const envCandidates = [env.NPM_CONFIG_REGISTRY, env.npm_config_registry]
+  for (const raw of envCandidates) {
+    const normalized = normalizeRegistryUrl(raw)
+    if (normalized) return normalized
+  }
+
+  let npmrcPaths
+  if (Array.isArray(options.npmrcPaths)) {
+    npmrcPaths = options.npmrcPaths
+  } else {
+    npmrcPaths = getDefaultNpmrcPaths({
+      env,
+      cwd: options.cwd,
+      homeDir: options.homeDir,
+      globalNpmrcPaths: options.globalNpmrcPaths,
+      platform: options.platform,
+    })
+  }
+
+  for (const filePath of npmrcPaths) {
+    if (!filePath || typeof filePath !== 'string') continue
+    try {
+      const content = fs.readFileSync(filePath, 'utf8')
+      const registry = parseRegistryFromNpmrc(content)
+      if (registry) return registry
+    } catch {
+      // Ignore missing, inaccessible, or non-file .npmrc candidates
+    }
+  }
+
+  return DEFAULT_NPM_REGISTRY
 }
 
 /**
@@ -160,7 +378,12 @@ function isVersionCheckDisabled() {
 /**
  * Check if the version of this API is latest.
  *
- * @param {{ timeoutMs?: number, registry?: string, httpGet?: typeof axios.get }} [checkOptions]
+ * @param {{
+ *   timeoutMs?: number,
+ *   registry?: string,
+ *   registryOptions?: Parameters<typeof resolveNpmRegistry>[0],
+ *   httpGet?: typeof axios.get,
+ * }} [checkOptions]
  * @returns {Promise<VersionCheckResult>} If true, this API is up-to-date;
  * otherwise, this API should be upgraded and you would
  * need to notify users to upgrade it manually.
@@ -170,10 +393,9 @@ async function checkVersion(checkOptions = {}) {
     typeof checkOptions.timeoutMs === 'number' && checkOptions.timeoutMs > 0
       ? checkOptions.timeoutMs
       : VERSION_CHECK_TIMEOUT_MS
-  const registry = (checkOptions.registry || resolveNpmRegistry()).replace(
-    /\/+$/,
-    '',
-  )
+  const registry =
+    normalizeRegistryUrl(checkOptions.registry) ||
+    resolveNpmRegistry(checkOptions.registryOptions)
   const httpGet = checkOptions.httpGet || axios.get
   const url = `${registry}/${encodeURIComponent(packageJSON.name)}/latest`
 
@@ -553,5 +775,7 @@ module.exports = {
   getModulesDefinitions,
   checkVersion,
   compareSemver,
+  resolveNpmRegistry,
+  parseRegistryFromNpmrc,
   VERSION_CHECK_RESULT,
 }

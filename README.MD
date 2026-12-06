@@ -136,6 +136,7 @@ $ sudo docker run -d -p 3000:3000 ncm-api
 | **ENABLE_FLAC**            | `true`                               | 是否启用无损音质（FLAC）。                                    |
 | **SELECT_MAX_BR**          | `false`                              | 启用无损音质时，是否选择最高码率音质。                                |
 | **FOLLOW_SOURCE_ORDER**    | `true`                               | 是否严格按照音源列表顺序进行匹配。                                  |
+| **DISABLE_VERSION_CHECK**  | `false`                              | 是否禁用启动时的异步版本检查（设为 `true`、`1` 或 `yes` 可关闭，适合离线或内网环境）。版本检查默认优先使用 `NPM_CONFIG_REGISTRY` / `npm_config_registry`，其次读取 `.npmrc` 中的 `registry`，最后回退到 `https://registry.npmjs.org`。 |
 
 ---
 
