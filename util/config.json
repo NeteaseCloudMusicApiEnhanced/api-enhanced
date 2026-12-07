@@ -18,6 +18,7 @@
     "clDomian": "https://clientlog.music.163.com",
     "clDomian3": "https://clientlog3.music.163.com",
     "dunDomainV3": "https://ac.dun.163yun.com",
+    "dunDomainV4": "https://ac.dun.163.com",
     "dunStaticDomain": "https://acstatic-dun.126.net",
     "encrypt": true,
     "encryptResponse": false,

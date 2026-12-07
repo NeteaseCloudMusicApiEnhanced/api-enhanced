@@ -27,6 +27,10 @@ const {
 const {
   getToken: antiCheatTokenV3,
 } = require('../module/register_checktoken_v3')
+const {
+  getToken: antiCheatTokenV4,
+  invalidateDt: antiCheatTokenV4Invalidate,
+} = require('../module/register_checktoken_v4')
 const registerNeapikey = require('../module/register_neapikey')
 
 // 预先读取匿名token并缓存
@@ -225,6 +229,10 @@ const createRequest = async (uri, data, options) => {
     case 'v3':
       // 每次实时获取反作弊 token，不缓存
       token = await antiCheatTokenV3()
+      break
+    case 'v4':
+      // 每次实时获取反作弊 token，不缓存
+      token = await antiCheatTokenV4()
       break
   }
 
@@ -602,6 +610,11 @@ const createRequest = async (uri, data, options) => {
 
         answer.status =
           answer.status > 100 && answer.status < 600 ? answer.status : 400
+
+        // checktoken v4：风控 250 时清空 dt 缓存，下次重新注册
+        if (options.checkToken === 'v4' && answer.body?.code === 250) {
+          antiCheatTokenV4Invalidate()
+        }
 
         if (answer.status === 200) {
           resolve(answer)
