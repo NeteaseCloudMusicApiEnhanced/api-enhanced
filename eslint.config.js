@@ -2,25 +2,14 @@ const { defineConfig, globalIgnores } = require('eslint/config')
 
 const html = require('eslint-plugin-html')
 const globals = require('globals')
-const tsParser = require('@typescript-eslint/parser')
-const js = require('@eslint/js')
-
-const { FlatCompat } = require('@eslint/eslintrc')
-
-const compat = new FlatCompat({
-  baseDirectory: __dirname,
-  recommendedConfig: js.configs.recommended,
-  allConfig: js.configs.all,
-})
+const prettierRecommended = require('eslint-plugin-prettier/recommended')
+const tsPlugin = require('@typescript-eslint/eslint-plugin')
 
 module.exports = defineConfig([
   {
     languageOptions: {
-      ecmaVersion: 2020,
+      ecmaVersion: 'latest',
       sourceType: 'module',
-      parserOptions: {
-        parser: 'babel-eslint',
-      },
       globals: {
         ...globals.browser,
         ...globals.node,
@@ -31,7 +20,7 @@ module.exports = defineConfig([
       html,
     },
 
-    extends: compat.extends('plugin:prettier/recommended'),
+    extends: [prettierRecommended],
 
     rules: {
       'prettier/prettier': [
@@ -83,9 +72,6 @@ module.exports = defineConfig([
   globalIgnores(['**/public/']),
   {
     files: ['**/*.ts'],
-    languageOptions: {
-      parser: tsParser,
-    },
-    extends: compat.extends('plugin:@typescript-eslint/recommended'),
+    extends: [tsPlugin.configs['flat/recommended']],
   },
 ])

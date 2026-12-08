@@ -161,6 +161,7 @@ function ApiCache() {
       },
       Math.min(duration, 2147483647),
     )
+    timers[key].unref?.()
   }
 
   function accumulateContent(res, content) {
@@ -399,6 +400,10 @@ function ApiCache() {
       debug('clearing entire index')
 
       if (!redis) {
+        Object.keys(timers).forEach(function (key) {
+          clearTimeout(timers[key])
+          delete timers[key]
+        })
         memCache.clear()
       } else {
         // clear redis keys one by one from internal index to prevent clearing non-apicache entries

@@ -1,4 +1,5 @@
-const assert = require('assert')
+const assert = require('node:assert/strict')
+const { describe, it } = require('node:test')
 const eventPrivacy = require('../module/event_privacy')
 
 describe('event privacy modules', () => {

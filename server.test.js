@@ -1,12 +1,17 @@
-const fs = require('fs')
-const path = require('path')
-const tmpPath = require('os').tmpdir()
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { before, after } = require('node:test')
+
+const tmpPath = os.tmpdir()
 /** @type {import("express").Express & serverMod.ExpressExtension} */
 let app
 if (!fs.existsSync(path.resolve(tmpPath, 'anonymous_token'))) {
   fs.writeFileSync(path.resolve(tmpPath, 'anonymous_token'), '', 'utf-8')
 }
 const serverMod = require('./server')
+const apicache = require('./util/apicache')
+
 before(async () => {
   const generateConfig = require('./generateConfig')
   await generateConfig()
@@ -23,9 +28,13 @@ before(async () => {
   throw new Error('failed to set up host')
 })
 
-after((done) => {
-  if (app.server) {
-    app.server.close(done)
+after(async () => {
+  apicache.clear()
+  if (app && app.server) {
+    app.server.closeAllConnections?.()
+    await new Promise((resolve, reject) => {
+      app.server.close((err) => (err ? reject(err) : resolve()))
+    })
     return
   }
 

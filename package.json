@@ -3,9 +3,10 @@
   "version": "4.42.0",
   "description": "全网最全的网易云音乐API接口 || A revival project for NeteaseCloudMusicApi Node.js Services (Half Refactor & Enhanced)",
   "scripts": {
-    "dev": "nodemon app.js",
+    "dev": "node --watch app.js",
     "start": "node app.js",
-    "test": "mocha -r intelli-espower-loader -t 60000 server.test.js main.test.js --exit",
+    "test": "node --test --test-timeout=60000 server.test.js main.test.js",
+    "test:unit": "node --test --test-timeout=60000 main.test.js",
     "lint": "eslint \"**/*.{js,ts}\"",
     "lint-fix": "eslint --fix \"**/*.{js,ts}\"",
     "prepare": "husky install",
@@ -86,11 +87,8 @@
     "tunnel": "^0.0.6"
   },
   "devDependencies": {
-    "@eslint/eslintrc": "^3.3.7",
-    "@eslint/js": "^9.39.5",
     "@types/express": "^5.0.6",
     "@types/express-fileupload": "^1.5.1",
-    "@types/mocha": "^10.0.10",
     "@types/node": "25.9.2",
     "@typescript-eslint/eslint-plugin": "^8.74.0",
     "@typescript-eslint/parser": "^8.74.0",
@@ -100,12 +98,8 @@
     "eslint-plugin-prettier": "^5.5.7",
     "globals": "^17.15.0",
     "husky": "^9.1.7",
-    "intelli-espower-loader": "^1.1.0",
     "lint-staged": "^16.4.0",
-    "mocha": "^11.8.0",
-    "nodemon": "^3.1.14",
     "@yao-pkg/pkg": "^6.23.0",
-    "power-assert": "^1.6.1",
     "prettier": "^3.10.2",
     "typescript": "^5.9.3"
   },

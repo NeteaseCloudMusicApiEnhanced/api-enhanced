@@ -1,4 +1,5 @@
-const assert = require('assert')
+const assert = require('node:assert/strict')
+const { describe, it } = require('node:test')
 const userEventAll = require('../module/user_event_all')
 
 describe('all current user events module', () => {

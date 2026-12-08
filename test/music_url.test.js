@@ -1,27 +1,19 @@
-const assert = require('assert')
-const { default: axios } = require('axios')
-const host = global.host || 'http://localhost:3000'
-describe('测试获取歌曲是否正常', () => {
-  it('歌曲的 url 不应该为空', (done) => {
-    const qs = {
-      id: 2709812973,
-      level: 'exhigh',
-      //realip: '125.88.253.199',
-      realIP: global.cnIp,
-    }
+const assert = require('node:assert/strict')
+const { describe, it } = require('node:test')
 
-    axios
-      .get(`${host}/song/url/v1`, {
-        params: qs,
-      })
-      .then(({ status, data }) => {
-        if (status == 200) {
-          assert(!!data.data[0].url)
-        }
-        done()
-      })
-      .catch((err) => {
-        done(err)
-      })
+describe('测试获取歌曲是否正常', () => {
+  it('歌曲的 url 不应该为空', async () => {
+    const host = global.host || 'http://localhost:3000'
+    const params = new URLSearchParams({
+      id: '2709812973',
+      level: 'exhigh',
+    })
+    if (global.cnIp) params.set('realIP', global.cnIp)
+
+    const res = await fetch(`${host}/song/url/v1?${params}`)
+    if (res.status === 200) {
+      const data = await res.json()
+      assert.ok(data.data[0].url)
+    }
   })
 })

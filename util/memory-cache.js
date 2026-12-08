@@ -12,15 +12,18 @@ class MemoryCache {
     }
 
     // 创建新的缓存条目
+    const timeout = setTimeout(() => {
+      this.delete(key)
+      if (typeof timeoutCallback === 'function') {
+        timeoutCallback(value, key)
+      }
+    }, time)
+    timeout.unref?.()
+
     const entry = {
       value,
       expire: time + Date.now(),
-      timeout: setTimeout(() => {
-        this.delete(key)
-        if (typeof timeoutCallback === 'function') {
-          timeoutCallback(value, key)
-        }
-      }, time),
+      timeout,
     }
 
     this.cache.set(key, entry)
