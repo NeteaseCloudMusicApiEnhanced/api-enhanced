@@ -6,6 +6,7 @@ const { decompress: fzstdDecompress } = require('fzstd')
 const hasNative = typeof zlib.zstdCompressSync === 'function'
 
 const MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd])
+const EMPTY_LAST_BLOCK = Buffer.from([0x01, 0x00, 0x00])
 const WINDOW_DESCRIPTOR = 0x50 // windowLog 20
 const BLOCK_MAX = 0x20000 // zstd 单块上限 128 KiB
 
@@ -30,9 +31,19 @@ const compress = (input) => {
 
 const decompress = (input) => {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input)
-  return hasNative
-    ? zlib.zstdDecompressSync(buf)
-    : Buffer.from(fzstdDecompress(buf))
+  if (hasNative) {
+    // 服务端流式 zstd 只 flush 未 end，缺 Last_Block=1，
+    // Node 24.19+（nodejs/node#64593）默认 ZSTD_e_end 会报 unexpected end of file。
+    return zlib.zstdDecompressSync(buf, {
+      finishFlush: zlib.constants.ZSTD_e_flush,
+    })
+  }
+  try {
+    return Buffer.from(fzstdDecompress(buf))
+  } catch (err) {
+    if (err.code !== 5) throw err
+    return Buffer.from(fzstdDecompress(Buffer.concat([buf, EMPTY_LAST_BLOCK])))
+  }
 }
 
 module.exports = {
