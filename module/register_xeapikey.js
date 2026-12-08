@@ -1,14 +1,10 @@
+const crypto = require('node:crypto')
 const { default: axios } = require('axios')
 const encrypt = require('../util/crypto')
 const { APP_CONF } = require('../util/config.json')
 
-const generateNonce = () => {
-  let nonce = ''
-  for (let i = 0; i < 16; i++) {
-    nonce += Math.floor(Math.random() * 10).toString()
-  }
-  return nonce
-}
+const generateNonce = () =>
+  Array.from({ length: 16 }, () => crypto.randomInt(10)).join('')
 
 module.exports = async (query, request) => {
   const nonce = generateNonce()

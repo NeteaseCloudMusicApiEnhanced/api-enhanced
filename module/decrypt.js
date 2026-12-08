@@ -4,7 +4,6 @@ const {
   aesDecrypt,
   xeapiResDecrypt,
 } = require('../util/crypto')
-const CryptoJS = require('crypto-js')
 
 const linuxapiKey = 'rFgB&h#%2?^eDg:Q'
 
@@ -49,7 +48,7 @@ module.exports = async (query, request) => {
         if (isReq) {
           const pureHex = data.replace(/\s/g, '')
           const decrypted = aesDecrypt(pureHex, 'ecb', linuxapiKey, '', 'hex')
-          result = JSON.parse(decrypted.toString(CryptoJS.enc.Utf8))
+          result = JSON.parse(decrypted.toString('utf8'))
         } else {
           result = typeof data === 'string' ? JSON.parse(data) : data
         }

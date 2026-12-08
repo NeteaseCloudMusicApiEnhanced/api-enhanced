@@ -1,6 +1,6 @@
 // 预先导入和绑定常用模块及函数
 const encrypt = require('./crypto')
-const CryptoJS = require('crypto-js')
+const { randomBytes } = require('node:crypto')
 const { default: axios } = require('axios')
 const logger = require('./logger')
 const { PacProxyAgent } = require('pac-proxy-agent')
@@ -18,7 +18,6 @@ const {
   toBoolean,
   generateRandomChineseIP,
 } = require('./index')
-const { URLSearchParams, URL } = require('url')
 const { APP_CONF } = require('./config.json')
 const { loadNeapiKey } = require('./neapiKey')
 const {
@@ -159,7 +158,7 @@ const chooseUserAgent = (crypto, uaType = 'pc') => {
 
 // cookie处理
 const processCookieObject = (cookie, crypto) => {
-  const _ntes_nuid = CryptoJS.lib.WordArray.random(32).toString()
+  const _ntes_nuid = randomBytes(32).toString('hex')
   const os = osMap[cookie.os] || osMap['pc']
 
   const processedCookie = {
@@ -183,8 +182,7 @@ const processCookieObject = (cookie, crypto) => {
   } else if (NMTID) {
     processedCookie['NMTID'] = NMTID
   } else if (NMTID_RETRIES_LEFT <= 0 || crypto !== 'eapi') {
-    processedCookie['NMTID'] =
-      '00O' + CryptoJS.lib.WordArray.random(19).toString()
+    processedCookie['NMTID'] = '00O' + randomBytes(19).toString('hex')
   }
 
   if (!processedCookie.MUSIC_U) {

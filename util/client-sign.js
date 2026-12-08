@@ -1,5 +1,5 @@
-const crypto = require('crypto')
-const os = require('os')
+const crypto = require('node:crypto')
+const os = require('node:os')
 
 class AdvancedClientSignGenerator {
   /**
@@ -33,21 +33,12 @@ class AdvancedClientSignGenerator {
    * 生成随机MAC地址
    */
   static generateRandomMac() {
-    const chars = '0123456789ABCDEF'
-    let mac = ''
-    for (let i = 0; i < 6; i++) {
-      if (i > 0) mac += ':'
-      mac +=
-        chars[Math.floor(Math.random() * 16)] +
-        chars[Math.floor(Math.random() * 16)]
-    }
+    const bytes = crypto.randomBytes(6)
     // 确保第一个字节是单播地址（最低位为0）
-    const firstByte = parseInt(mac.substring(0, 2), 16)
-    const unicastFirstByte = (firstByte & 0xfe)
-      .toString(16)
-      .padStart(2, '0')
+    bytes[0] &= 0xfe
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0'))
+      .join(':')
       .toUpperCase()
-    return unicastFirstByte + mac.substring(2)
   }
 
   /**
@@ -73,25 +64,23 @@ class AdvancedClientSignGenerator {
    * SHA-256哈希
    */
   static sha256(data) {
-    return crypto.createHash('sha256').update(data, 'utf8').digest('hex')
+    return crypto.hash('sha256', data, 'hex')
   }
 
   /**
    * 生成随机设备ID
    */
   static generateRandomDeviceId() {
+    const hex = crypto.randomBytes(17).toString('hex').toUpperCase()
     const partLengths = [4, 4, 4, 4, 4, 4, 4, 5] // 各部分长度
-    const chars = '0123456789ABCDEF'
-
-    const parts = partLengths.map((length) => {
-      let part = ''
-      for (let i = 0; i < length; i++) {
-        part += chars[Math.floor(Math.random() * 16)]
-      }
-      return part
-    })
-
-    return parts.join('_')
+    let offset = 0
+    return partLengths
+      .map((length) => {
+        const part = hex.slice(offset, offset + length)
+        offset += length
+        return part
+      })
+      .join('_')
   }
 
   /**

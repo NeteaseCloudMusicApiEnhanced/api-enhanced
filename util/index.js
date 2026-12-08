@@ -1,6 +1,7 @@
 const logger = require('./logger')
-const fs = require('fs')
-const path = require('path')
+const crypto = require('node:crypto')
+const fs = require('node:fs')
+const path = require('node:path')
 
 // IP地址转换函数
 function ipToInt(ip) {
@@ -200,13 +201,7 @@ module.exports = {
   },
 
   generateDeviceId() {
-    const hexChars = '0123456789ABCDEF'
-    const chars = []
-    for (let i = 0; i < 52; i++) {
-      const randomIndex = Math.floor(Math.random() * hexChars.length)
-      chars.push(hexChars[randomIndex])
-    }
-    return chars.join('')
+    return crypto.randomBytes(26).toString('hex').toUpperCase()
   },
 }
 

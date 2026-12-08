@@ -1,6 +1,6 @@
 // 邮箱登录
 
-const CryptoJS = require('crypto-js')
+const crypto = require('node:crypto')
 
 const createOption = require('../util/option.js')
 module.exports = async (query, request) => {
@@ -8,7 +8,7 @@ module.exports = async (query, request) => {
     type: '0',
     https: 'true',
     username: query.email,
-    password: query.md5_password || CryptoJS.MD5(query.password).toString(),
+    password: query.md5_password || crypto.hash('md5', query.password, 'hex'),
     rememberLogin: 'true',
   }
   let result = await request(`/api/w/login`, data, createOption(query))

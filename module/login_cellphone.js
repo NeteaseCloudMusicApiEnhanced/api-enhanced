@@ -1,6 +1,6 @@
 // 手机登录
 
-const CryptoJS = require('crypto-js')
+const crypto = require('node:crypto')
 
 const createOption = require('../util/option.js')
 module.exports = async (query, request) => {
@@ -12,7 +12,7 @@ module.exports = async (query, request) => {
     captcha: query.captcha,
     [query.captcha ? 'captcha' : 'password']: query.captcha
       ? query.captcha
-      : query.md5_password || CryptoJS.MD5(query.password).toString(),
+      : query.md5_password || crypto.hash('md5', query.password, 'hex'),
     remember: 'true',
     secureCaptcha: query.sca || '',
   }

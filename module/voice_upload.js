@@ -1,23 +1,17 @@
 const { default: axios } = require('axios')
-const fs = require('fs')
-var xml2js = require('xml2js')
+const crypto = require('node:crypto')
+const fs = require('node:fs')
 
 const uploadPlugin = require('../plugins/upload')
 const createOption = require('../util/option.js')
 const { getFileExtension, readFileChunk } = require('../util/fileHelper')
 
-var parser = new xml2js.Parser()
-
-function createDupkey() {
-  var s = []
-  var hexDigits = '0123456789abcdef'
-  for (var i = 0; i < 36; i++) {
-    s[i] = hexDigits.substr(Math.floor(Math.random() * 0x10), 1)
-  }
-  s[14] = '4'
-  s[19] = hexDigits.substr((s[19] & 0x3) | 0x8, 1)
-  s[8] = s[13] = s[18] = s[23] = '-'
-  return s.join('')
+function extractUploadId(xml) {
+  const match = String(xml).match(
+    /<InitiateMultipartUploadResult\b[^>]*>[\s\S]*?<UploadId\b[^>]*>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([^<]+))<\/UploadId>/,
+  )
+  const uploadId = match ? (match[1] ?? match[2]).trim() : ''
+  return uploadId || null
 }
 
 module.exports = async (query, request, dependencies = {}) => {
@@ -69,7 +63,16 @@ module.exports = async (query, request, dependencies = {}) => {
     data: null,
   })
 
-  const res2 = await parser.parseStringPromise(res.data)
+  const uploadId = extractUploadId(res.data)
+  if (!uploadId) {
+    return Promise.reject({
+      status: 500,
+      body: {
+        msg: '初始化分片上传失败: 未获取到 UploadId',
+        code: 500,
+      },
+    })
+  }
 
   const useTempFile = !!query.songFile.tempFilePath
   let fileSize = query.songFile.size
@@ -102,7 +105,7 @@ module.exports = async (query, request, dependencies = {}) => {
 
     const res3 = await axiosRequest({
       method: 'put',
-      url: `https://ymusic.nos-hz.163yun.com/${objectKey}?partNumber=${blockIndex}&uploadId=${res2.InitiateMultipartUploadResult.UploadId[0]}`,
+      url: `https://ymusic.nos-hz.163yun.com/${objectKey}?partNumber=${blockIndex}&uploadId=${uploadId}`,
       headers: {
         'x-nos-token': tokenRes.body.result.token,
         'Content-Type': query.songFile.mimetype || 'audio/mpeg',
@@ -125,7 +128,7 @@ module.exports = async (query, request, dependencies = {}) => {
 
   await axiosRequest({
     method: 'post',
-    url: `https://ymusic.nos-hz.163yun.com/${objectKey}?uploadId=${res2.InitiateMultipartUploadResult.UploadId[0]}`,
+    url: `https://ymusic.nos-hz.163yun.com/${objectKey}?uploadId=${uploadId}`,
     headers: {
       'Content-Type': 'text/plain;charset=UTF-8',
       'X-Nos-Meta-Content-Type': query.songFile.mimetype || 'audio/mpeg',
@@ -155,7 +158,7 @@ module.exports = async (query, request, dependencies = {}) => {
   await request(
     `/api/voice/workbench/voice/batch/upload/preCheck`,
     {
-      dupkey: createDupkey(),
+      dupkey: crypto.randomUUID(),
       voiceData,
     },
     {
@@ -168,7 +171,7 @@ module.exports = async (query, request, dependencies = {}) => {
   const result = await request(
     `/api/voice/workbench/voice/batch/upload/v2`,
     {
-      dupkey: createDupkey(),
+      dupkey: crypto.randomUUID(),
       voiceData,
     },
     {

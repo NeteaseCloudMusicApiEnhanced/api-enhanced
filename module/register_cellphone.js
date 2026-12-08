@@ -1,12 +1,12 @@
 // 注册账号
-const CryptoJS = require('crypto-js')
+const crypto = require('node:crypto')
 
 const createOption = require('../util/option.js')
 module.exports = (query, request) => {
   const data = {
     captcha: query.captcha,
     phone: query.phone,
-    password: CryptoJS.MD5(query.password).toString(),
+    password: crypto.hash('md5', query.password, 'hex'),
     nickname: query.nickname,
     countrycode: query.countrycode || '86',
     force: 'false',

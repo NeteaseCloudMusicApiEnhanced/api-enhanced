@@ -1,7 +1,6 @@
-const CryptoJS = require('crypto-js')
-const crypto = require('crypto')
-const forge = require('node-forge')
-const zlib = require('zlib')
+const crypto = require('node:crypto')
+const zlib = require('node:zlib')
+const { isUtf8 } = require('node:buffer')
 const zstd = require('./zstd')
 const iv = '0102030405060708'
 const presetKey = '0CoJUm6Qyw8W8jud'
@@ -10,6 +9,7 @@ const base62 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
 const publicKey = `-----BEGIN PUBLIC KEY-----
 MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7clFSs6sXqHauqKWqdtLkF2KexO40H1YTX8z2lSgBBOAxLsvaklV8k4cBFK9snQXE9/DDaFt6Rr7iVZMldczhC0JNgTz+SHXT6CBHuX3e9SdB1Ua44oncaTWz7OBGLbCiK45wIDAQAB
 -----END PUBLIC KEY-----`
+const defaultPublicKeyObject = crypto.createPublicKey(publicKey)
 const eapiKey = 'e82ckenh8dichen8'
 const xeapiStaticKey = Buffer.from(
   'ab1d5a430f6bb04a3f01e81ddd72bd916d5ce591248ac128714806d7f8fb1b84',
@@ -20,46 +20,60 @@ const xeapiSignKey =
 const x25519SpkiPrefix = Buffer.from('302a300506032b656e032100', 'hex')
 
 const aesEncrypt = (text, mode, key, iv, format = 'base64') => {
-  let encrypted = CryptoJS.AES.encrypt(
-    CryptoJS.enc.Utf8.parse(text),
-    CryptoJS.enc.Utf8.parse(key),
-    {
-      iv: CryptoJS.enc.Utf8.parse(iv),
-      mode: CryptoJS.mode[mode.toUpperCase()],
-      padding: CryptoJS.pad.Pkcs7,
-    },
+  const normalizedMode = mode.toLowerCase()
+  const keyBuf = Buffer.isBuffer(key) ? key : Buffer.from(key, 'utf8')
+  const ivBuf =
+    normalizedMode === 'ecb'
+      ? Buffer.alloc(0)
+      : Buffer.isBuffer(iv)
+        ? iv
+        : Buffer.from(iv, 'utf8')
+  const cipher = crypto.createCipheriv(
+    `aes-${keyBuf.length * 8}-${normalizedMode}`,
+    keyBuf,
+    ivBuf,
   )
+  const encrypted = Buffer.concat([
+    cipher.update(Buffer.from(text, 'utf8')),
+    cipher.final(),
+  ])
   if (format === 'base64') {
-    return encrypted.toString()
+    return encrypted.toString('base64')
   }
 
-  return encrypted.ciphertext.toString().toUpperCase()
+  return encrypted.toString('hex').toUpperCase()
 }
 const aesDecrypt = (ciphertext, mode, key, iv, format = 'base64') => {
-  let bytes
-  if (format === 'base64') {
-    bytes = CryptoJS.AES.decrypt(ciphertext, CryptoJS.enc.Utf8.parse(key), {
-      iv: CryptoJS.enc.Utf8.parse(iv),
-      mode: CryptoJS.mode[mode.toUpperCase()],
-      padding: CryptoJS.pad.Pkcs7,
-    })
-  } else {
-    bytes = CryptoJS.AES.decrypt(
-      { ciphertext: CryptoJS.enc.Hex.parse(ciphertext) },
-      CryptoJS.enc.Utf8.parse(key),
-      {
-        iv: CryptoJS.enc.Utf8.parse(iv),
-        mode: CryptoJS.mode[mode.toUpperCase()],
-        padding: CryptoJS.pad.Pkcs7,
-      },
-    )
-  }
-  return bytes
+  const normalizedMode = mode.toLowerCase()
+  const keyBuf = Buffer.isBuffer(key) ? key : Buffer.from(key, 'utf8')
+  const ivBuf =
+    normalizedMode === 'ecb'
+      ? Buffer.alloc(0)
+      : Buffer.isBuffer(iv)
+        ? iv
+        : Buffer.from(iv, 'utf8')
+  const cipherBuf = Buffer.isBuffer(ciphertext)
+    ? ciphertext
+    : Buffer.from(ciphertext, format === 'base64' ? 'base64' : 'hex')
+  const decipher = crypto.createDecipheriv(
+    `aes-${keyBuf.length * 8}-${normalizedMode}`,
+    keyBuf,
+    ivBuf,
+  )
+  return Buffer.concat([decipher.update(cipherBuf), decipher.final()])
 }
 const rsaEncrypt = (str, key) => {
-  const forgePublicKey = forge.pki.publicKeyFromPem(key)
-  const encrypted = forgePublicKey.encrypt(str, 'NONE')
-  return forge.util.bytesToHex(encrypted)
+  const keyObj =
+    key === publicKey ? defaultPublicKeyObject : crypto.createPublicKey(key)
+  const keyByteLength = keyObj.asymmetricKeyDetails.modulusLength / 8
+  const buf = Buffer.from(str, 'utf8')
+  const padded = Buffer.concat([Buffer.alloc(keyByteLength - buf.length), buf])
+  return crypto
+    .publicEncrypt(
+      { key: keyObj, padding: crypto.constants.RSA_NO_PADDING },
+      padded,
+    )
+    .toString('hex')
 }
 
 const weapi = (object) => {
@@ -89,7 +103,7 @@ const linuxapi = (object) => {
 const eapi = (url, object) => {
   const text = typeof object === 'object' ? JSON.stringify(object) : object
   const message = `nobody${url}use${text}md5forencrypt`
-  const digest = CryptoJS.MD5(message).toString()
+  const digest = crypto.hash('md5', message, 'hex')
   const data = `${url}-36cd479b6b5-${text}-36cd479b6b5-${digest}`
   return {
     params: aesEncrypt(data, 'ecb', eapiKey, '', 'hex'),
@@ -98,19 +112,13 @@ const eapi = (url, object) => {
 const eapiResDecrypt = (encryptedParams, aeapi = false) => {
   // 使用aesDecrypt解密参数
   try {
-    const decrypted = aesDecrypt(encryptedParams, 'ecb', eapiKey, '', 'hex') // WordArray
+    const decrypted = aesDecrypt(encryptedParams, 'ecb', eapiKey, '', 'hex')
 
     if (aeapi) {
-      // 带压缩的解密：先转 Base64 再解压
-      const decryptedBuffer = Buffer.from(
-        decrypted.toString(CryptoJS.enc.Base64),
-        'base64',
-      )
-      const decompressed = zlib.gunzipSync(decryptedBuffer)
-      return JSON.parse(decompressed.toString())
+      const decompressed = zlib.gunzipSync(decrypted)
+      return JSON.parse(decompressed.toString('utf8'))
     } else {
-      // 普通解密：直接转 UTF-8 字符串
-      return JSON.parse(decrypted.toString(CryptoJS.enc.Utf8))
+      return JSON.parse(decrypted.toString('utf8'))
     }
   } catch (error) {
     console.log(`eapiResDecrypt error:`, error)
@@ -125,7 +133,7 @@ const eapiReqDecrypt = (encryptedParams) => {
     eapiKey,
     '',
     'hex',
-  ).toString(CryptoJS.enc.Utf8)
+  ).toString('utf8')
   // 使用正则表达式解析出 URL 和数据
   const match = decryptedData.match(/(.*?)-36cd479b6b5-(.*?)-36cd479b6b5-(.*)/)
   if (match) {
@@ -138,17 +146,7 @@ const eapiReqDecrypt = (encryptedParams) => {
   return null
 }
 const decrypt = (cipher) => {
-  const decipher = CryptoJS.AES.decrypt(
-    {
-      ciphertext: CryptoJS.enc.Hex.parse(cipher),
-    },
-    eapiKey,
-    {
-      mode: CryptoJS.mode.ECB,
-    },
-  )
-  const decryptedBytes = CryptoJS.enc.Utf8.stringify(decipher)
-  return decryptedBytes
+  return aesDecrypt(cipher, 'ecb', eapiKey, '', 'hex').toString('utf8')
 }
 
 const aesEcbEncrypt = (key, plaintext) => {
@@ -182,15 +180,15 @@ const createX25519PublicKey = (raw) => {
 }
 
 const deriveX25519AesKey = (sharedSecret, ephemeralPublicKey) => {
-  const prk = crypto
-    .createHmac('sha256', Buffer.alloc(32))
-    .update(sharedSecret.length ? sharedSecret : Buffer.alloc(32))
-    .digest()
-  return crypto
-    .createHmac('sha256', prk)
-    .update(Buffer.concat([ephemeralPublicKey, Buffer.from([1])]))
-    .digest()
-    .subarray(0, 16)
+  return Buffer.from(
+    crypto.hkdfSync(
+      'sha256',
+      sharedSecret.length ? sharedSecret : Buffer.alloc(32),
+      Buffer.alloc(32),
+      ephemeralPublicKey,
+      16,
+    ),
+  )
 }
 
 const xeapiSign = (timestamp, nonce) => {
@@ -208,17 +206,6 @@ const xeapiMidTransform = (ciphertext) => {
   }
   const rot = xored.length ? (random[0] & 0x0f) % xored.length : 0
   return Buffer.concat([random, xored.subarray(rot), xored.subarray(0, rot)])
-}
-
-const decoder = new TextDecoder('utf-8', { fatal: true })
-
-const isUtf8 = (buf) => {
-  try {
-    decoder.decode(buf)
-    return true
-  } catch {
-    return false
-  }
 }
 
 const xeapiEncryptS = (dynamicKey, publicKeyState, os) => {

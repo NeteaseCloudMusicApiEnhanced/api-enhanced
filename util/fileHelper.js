@@ -1,5 +1,5 @@
-const fs = require('fs')
-const crypto = require('crypto')
+const fs = require('node:fs')
+const crypto = require('node:crypto')
 const logger = require('./logger')
 
 function isTempFile(file) {
@@ -20,17 +20,15 @@ async function getFileMd5(file) {
   }
 
   if (isTempFile(file)) {
-    return new Promise((resolve, reject) => {
-      const hash = crypto.createHash('md5')
-      const stream = fs.createReadStream(file.tempFilePath)
-      stream.on('data', (chunk) => hash.update(chunk))
-      stream.on('end', () => resolve(hash.digest('hex')))
-      stream.on('error', reject)
-    })
+    const hash = crypto.createHash('md5')
+    for await (const chunk of fs.createReadStream(file.tempFilePath)) {
+      hash.update(chunk)
+    }
+    return hash.digest('hex')
   }
 
   if (file.data) {
-    return crypto.createHash('md5').update(file.data).digest('hex')
+    return crypto.hash('md5', file.data, 'hex')
   }
 
   throw new Error('无法计算文件MD5: 缺少文件数据')
@@ -54,10 +52,13 @@ async function cleanupTempFile(filePath) {
 
 async function readFileChunk(filePath, offset, length) {
   const fd = await fs.promises.open(filePath, 'r')
-  const buffer = Buffer.alloc(length)
-  await fd.read(buffer, 0, length, offset)
-  await fd.close()
-  return buffer
+  try {
+    const buffer = Buffer.alloc(length)
+    await fd.read(buffer, 0, length, offset)
+    return buffer
+  } finally {
+    await fd.close()
+  }
 }
 
 function getFileExtension(filename) {

@@ -1,34 +1,26 @@
 const { cloud, login_cellphone } = require('../main')
-const fs = require('fs')
-const path = require('path')
-const yargs = require('yargs')
+const fs = require('node:fs')
+const path = require('node:path')
+const { parseArgs } = require('node:util')
 const logger = require('../util/logger.js')
 
 const MUSIC_FILE_EXTENSIONS = new Set(['.mp3', '.flac'])
 
-function getAllMusicFiles(dir, arrayOfFiles) {
-  arrayOfFiles = arrayOfFiles || []
-
-  fs.readdirSync(dir).forEach((file) => {
-    let fullPath = path.join(dir, file)
-    if (fs.lstatSync(fullPath).isDirectory()) {
-      getAllMusicFiles(fullPath, arrayOfFiles)
-    } else {
-      if (MUSIC_FILE_EXTENSIONS.has(path.extname(fullPath))) {
-        arrayOfFiles.push(fullPath)
-      }
-    }
-  })
-
-  return arrayOfFiles
+function getAllMusicFiles(dir) {
+  return fs
+    .readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isFile() && MUSIC_FILE_EXTENSIONS.has(path.extname(entry.name)),
+    )
+    .map((entry) => path.join(entry.parentPath, entry.name))
 }
 
 async function uploadArrayOfFile(token, arrayOfFiles) {
   let failedFiles = []
   let failed = 0
   const fileCount = arrayOfFiles.length
-  for (let k in arrayOfFiles) {
-    const file = arrayOfFiles[k]
+  for (const [index, file] of arrayOfFiles.entries()) {
     try {
       await cloud({
         songFile: {
@@ -42,39 +34,52 @@ async function uploadArrayOfFile(token, arrayOfFiles) {
       failed += 1
       failedFiles.push(file)
     }
-    logger.info(`Uploaded ${k + 1}/${fileCount} songs`)
+    logger.info(`Uploaded ${index + 1}/${fileCount} songs`)
   }
   return { failedFiles, failed }
 }
 
+function printHelp() {
+  console.log(`Usage: node module_example/multi_song_upload.js [options]
+
+Options:
+  --country_code <string>  The country code of your phone number (default: "86")
+  --phone_number <string>  Your phone number (required)
+  --password <string>      Your password (required)
+  --file <string>          The absolute path to the single music file to be uploaded
+  --dir <string>           The absolute path to the directory of music files to be uploaded
+  -h, --help               Show help`)
+}
+
 function getParsedArgs() {
-  return yargs(process.argv.slice(2))
-    .option('country_code', {
-      default: '86',
-      describe: 'The country code of your phone number',
-      type: 'string',
-    })
-    .option('phone_number', {
-      demandOption: true,
-      describe: 'Your phone number',
-      type: 'string',
-    })
-    .option('password', {
-      demandOption: true,
-      describe: 'Your password',
-      type: 'string',
-    })
-    .option('file', {
-      describe: 'The absolute path to the single music file to be uploaded',
-      type: 'string',
-    })
-    .option('dir', {
-      describe: 'The absolute to the directory of music files to be uploaded',
-      type: 'string',
-    })
-    .conflicts('file', 'dir')
-    .help()
-    .alias('help', 'h').argv
+  const { values } = parseArgs({
+    options: {
+      country_code: { type: 'string', default: '86' },
+      phone_number: { type: 'string' },
+      password: { type: 'string' },
+      file: { type: 'string' },
+      dir: { type: 'string' },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  })
+
+  if (values.help) {
+    printHelp()
+    process.exit(0)
+  }
+
+  if (!values.phone_number || !values.password) {
+    console.error('Missing required arguments: --phone_number and --password')
+    printHelp()
+    process.exit(1)
+  }
+
+  if (values.file && values.dir) {
+    console.error('Arguments --file and --dir are mutually exclusive')
+    process.exit(1)
+  }
+
+  return values
 }
 
 async function main() {
@@ -98,8 +103,8 @@ async function main() {
   logger.info(
     `Failed to upload ${res.failed} songs, you can reupload the files below`,
   )
-  for (let k in res.failedFiles) {
-    logger.info(res.failedFiles[k])
+  for (const failedFile of res.failedFiles) {
+    logger.info(failedFile)
   }
 }
 main()
