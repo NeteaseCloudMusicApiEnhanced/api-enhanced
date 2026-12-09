@@ -4,12 +4,12 @@ const { randomBytes } = require('node:crypto')
 const { default: axios } = require('axios')
 const logger = require('./logger')
 const { PacProxyAgent } = require('pac-proxy-agent')
-const http = require('http')
-const https = require('https')
+const http = require('node:http')
+const https = require('node:https')
 const tunnel = require('tunnel')
-const fs = require('fs')
-const path = require('path')
-const tmpPath = require('os').tmpdir()
+const fs = require('node:fs')
+const path = require('node:path')
+const tmpPath = require('node:os').tmpdir()
 const {
   cookieToJson,
   cookieObjToString,
@@ -281,7 +281,7 @@ const createRequest = async (uri, data, options) => {
           headers['X-antiCheatToken'] = token
         }
         encryptData = encrypt.weapi(data)
-        url = (options.domain || DOMAIN) + '/weapi/' + uri.substr(5)
+        url = (options.domain || DOMAIN) + '/weapi/' + uri.slice(5)
         break
 
       case 'linuxapi':
@@ -305,7 +305,7 @@ const createRequest = async (uri, data, options) => {
           cookie.os === 'android' && cookie.appver ? cookie.appver : '9.1.65'
         const xeapiOsver =
           cookie.os === 'android' && cookie.osver ? cookie.osver : '16'
-        const xeapiBuildver = cookie.buildver || now().toString().substr(0, 10)
+        const xeapiBuildver = cookie.buildver || now().toString().slice(0, 10)
         headers['User-Agent'] = options.ua || chooseUserAgent('api', 'android')
         headers['X-Client-Enc-State'] = 'ENCRYPTED'
         headers['x-aeapi'] = true
@@ -331,7 +331,7 @@ const createRequest = async (uri, data, options) => {
           sDeviceId: cookie.sDeviceId || cookie.deviceId,
         }
         headers['Cookie'] = cookieObjToString(xeapiCookie)
-        url = (options.domain || XEAPI_DOMAIN) + '/xeapi/' + uri.substr(5)
+        url = (options.domain || XEAPI_DOMAIN) + '/xeapi/' + uri.slice(5)
         encryptData = encrypt.xeapi(uri, data, {
           ...options,
           publicKeyState: xeapiPublicKey,
@@ -360,7 +360,7 @@ const createRequest = async (uri, data, options) => {
           appver: cookie.appver,
           versioncode: cookie.versioncode || '140',
           mobilename: cookie.mobilename || '',
-          buildver: cookie.buildver || now().toString().substr(0, 10),
+          buildver: cookie.buildver || now().toString().slice(0, 10),
           resolution: cookie.resolution || '1920x1080',
           __csrf: csrfToken,
           channel: cookie.channel,
@@ -382,7 +382,7 @@ const createRequest = async (uri, data, options) => {
           new URLSearchParams(neapiBody).toString(),
           neapiKey,
         )
-        url = (options.domain || NEAPI_DOMAIN) + '/neapi/' + uri.substr(5)
+        url = (options.domain || NEAPI_DOMAIN) + '/neapi/' + uri.slice(5)
         break
 
       case 'eapi':
@@ -395,7 +395,7 @@ const createRequest = async (uri, data, options) => {
           appver: cookie.appver,
           versioncode: cookie.versioncode || '140',
           mobilename: cookie.mobilename || '',
-          buildver: cookie.buildver || now().toString().substr(0, 10),
+          buildver: cookie.buildver || now().toString().slice(0, 10),
           resolution: cookie.resolution || '1920x1080',
           __csrf: csrfToken,
           channel: cookie.channel,
@@ -420,7 +420,7 @@ const createRequest = async (uri, data, options) => {
           data.header = header
 
           encryptData = encrypt.eapi(uri, data)
-          url = (options.domain || EAPI_DOMAIN) + '/eapi/' + uri.substr(5)
+          url = (options.domain || EAPI_DOMAIN) + '/eapi/' + uri.slice(5)
         } else if (crypto === 'api') {
           url = (options.domain || API_DOMAIN) + uri
           encryptData = data

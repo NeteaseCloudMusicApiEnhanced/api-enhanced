@@ -1,7 +1,7 @@
-const zlib = require('zlib')
+const zlib = require('node:zlib')
 const { decompress: fzstdDecompress } = require('fzstd')
 
-// Node 22.15+ 自带 zstd。更早的版本（CI 含 18）用 fzstd 解压，压缩则退回到
+// Node 22.15+ 自带 zstd。更早的 Node 22.0–22.14 用 fzstd 解压，压缩则退回到
 // raw block 帧：内容原样存储，任何 zstd 解码器都能读，只是没有压缩率。
 const hasNative = typeof zlib.zstdCompressSync === 'function'
 

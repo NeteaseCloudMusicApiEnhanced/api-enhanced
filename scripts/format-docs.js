@@ -11,8 +11,9 @@
  *
  */
 
-const fs = require('fs')
-const path = require('path')
+const fs = require('node:fs')
+const path = require('node:path')
+const { parseArgs: parseCliArgs, styleText } = require('node:util')
 
 // ======================== 配置 ========================
 const CONFIG = {
@@ -28,13 +29,12 @@ const CONFIG = {
 const DEFAULT_FILE = path.resolve(__dirname, '..', 'public', 'docs', 'home.md')
 
 // ======================== 颜色工具 ========================
-const color = (code) => (s) => `\x1b[${code}m${s}\x1b[0m`
-const green = color('32')
-const cyan = color('36')
-const yellow = color('33')
-const red = color('31')
-const bold = color('1')
-const dim = color('2')
+const green = (s) => styleText('green', s)
+const cyan = (s) => styleText('cyan', s)
+const yellow = (s) => styleText('yellow', s)
+const red = (s) => styleText('red', s)
+const bold = (s) => styleText('bold', s)
+const dim = (s) => styleText('dim', s)
 
 // ======================== 核心格式化函数 ========================
 
@@ -500,41 +500,25 @@ ${cyan('示例:')}
 }
 
 function parseArgs() {
-  const args = process.argv.slice(2)
-  const options = {
-    file: null,
-    dir: null,
-    check: false,
-    verbose: false,
-    help: false,
-  }
+  const { values, positionals } = parseCliArgs({
+    options: {
+      dir: { type: 'string', short: 'd' },
+      check: { type: 'boolean', short: 'c', default: false },
+      verbose: { type: 'boolean', short: 'v', default: false },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+    allowPositionals: true,
+    strict: false,
+  })
 
-  for (let i = 0; i < args.length; i++) {
-    switch (args[i]) {
-      case '--dir':
-      case '-d':
-        options.dir = args[++i]
-        break
-      case '--check':
-      case '-c':
-        options.check = true
-        break
-      case '--verbose':
-      case '-v':
-        options.verbose = true
-        break
-      case '--help':
-      case '-h':
-        options.help = true
-        break
-      default:
-        if (!args[i].startsWith('--') && !args[i].startsWith('-')) {
-          options.file = path.resolve(process.cwd(), args[i])
-        }
-    }
+  const fileArg = positionals.at(-1)
+  return {
+    file: fileArg ? path.resolve(process.cwd(), fileArg) : null,
+    dir: typeof values.dir === 'string' ? values.dir : null,
+    check: Boolean(values.check),
+    verbose: Boolean(values.verbose),
+    help: Boolean(values.help),
   }
-
-  return options
 }
 
 // ======================== 主函数 ========================

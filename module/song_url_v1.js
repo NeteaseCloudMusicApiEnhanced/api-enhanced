@@ -11,7 +11,6 @@ module.exports = async (query, request) => {
   const {
     matchID,
   } = require('@neteasecloudmusicapienhanced/unblockmusic-utils')
-  require('dotenv').config()
   const data = {
     ids: '[' + query.id + ']',
     level: query.level,
