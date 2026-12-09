@@ -1,3 +1,5 @@
+const MAX_TIMEOUT = 2147483647
+
 class MemoryCache {
   constructor() {
     this.cache = new Map()
@@ -11,18 +13,20 @@ class MemoryCache {
       clearTimeout(old.timeout)
     }
 
+    const delay = Math.max(0, Math.min(Number(time) || 0, MAX_TIMEOUT))
+
     // 创建新的缓存条目
     const timeout = setTimeout(() => {
       this.delete(key)
       if (typeof timeoutCallback === 'function') {
         timeoutCallback(value, key)
       }
-    }, time)
+    }, delay)
     timeout.unref?.()
 
     const entry = {
       value,
-      expire: time + Date.now(),
+      expire: Date.now() + delay,
       timeout,
     }
 
@@ -43,11 +47,17 @@ class MemoryCache {
   }
 
   get(key) {
-    return this.cache.get(key) || null
+    const entry = this.cache.get(key)
+    if (!entry) return null
+    if (Date.now() > entry.expire) {
+      this.delete(key)
+      return null
+    }
+    return entry
   }
 
   getValue(key) {
-    const entry = this.cache.get(key)
+    const entry = this.get(key)
     return entry ? entry.value : undefined
   }
 
@@ -59,15 +69,11 @@ class MemoryCache {
   }
 
   has(key) {
-    const entry = this.cache.get(key)
-    if (!entry) return false
+    return this.get(key) !== null
+  }
 
-    if (Date.now() > entry.expire) {
-      this.delete(key)
-      return false
-    }
-
-    return true
+  keys() {
+    return Array.from(this.cache.keys())
   }
 }
 
