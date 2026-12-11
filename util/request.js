@@ -21,6 +21,7 @@ const {
 const { URLSearchParams, URL } = require('url')
 const { APP_CONF } = require('./config.json')
 const { loadNeapiKey } = require('./neapiKey')
+const { loadAnonymousToken } = require('./anonymousToken')
 const {
   getToken: antiCheatTokenV2,
 } = require('../module/register_checktoken_v2')
@@ -29,11 +30,6 @@ const {
 } = require('../module/register_checktoken_v3')
 const registerNeapikey = require('../module/register_neapikey')
 
-// 预先读取匿名token并缓存
-const anonymous_token = fs.readFileSync(
-  path.resolve(tmpPath, './anonymous_token'),
-  'utf-8',
-)
 const xeapiPublicKeyPath = path.resolve(tmpPath, './xeapi_public_key')
 let xeapi_public_key = null
 const loadXeapiPublicKey = () => {
@@ -188,7 +184,10 @@ const processCookieObject = (cookie, crypto) => {
   }
 
   if (!processedCookie.MUSIC_U) {
-    processedCookie.MUSIC_A = processedCookie.MUSIC_A || anonymous_token
+    const token = loadAnonymousToken()
+    if (processedCookie.MUSIC_A || token) {
+      processedCookie.MUSIC_A = processedCookie.MUSIC_A || token
+    }
   }
 
   return processedCookie
